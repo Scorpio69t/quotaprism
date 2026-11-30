@@ -137,6 +137,7 @@ pub struct ProviderEvidenceCatalog {
     kimi_code: ProviderEvidence,
     minimax: ProviderEvidence,
     glm: ProviderEvidence,
+    deepseek: ProviderEvidence,
 }
 
 impl ProviderEvidenceCatalog {
@@ -194,6 +195,16 @@ impl ProviderEvidenceCatalog {
                         .into(),
                 verified_at: None,
             },
+            deepseek: ProviderEvidence {
+                status: ProviderEvidenceStatus::Planned,
+                source_url: Some(
+                    "https://api-docs.deepseek.com/".into(),
+                ),
+                evidence_note:
+                    "Official API docs confirm OpenAI/Anthropic-compatible endpoints and API-key authentication. Balance endpoint and account normalization require authorized smoke."
+                        .into(),
+                verified_at: None,
+            },
         }
     }
 
@@ -211,6 +222,10 @@ impl ProviderEvidenceCatalog {
 
     pub fn glm(&self) -> &ProviderEvidence {
         &self.glm
+    }
+
+    pub fn deepseek(&self) -> &ProviderEvidence {
+        &self.deepseek
     }
 }
 
@@ -266,6 +281,70 @@ pub fn normalize_kimi_open_platform_balance(
         voucher,
         cash,
         currency: currency.to_string(),
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeepSeekBalance {
+    pub is_balance_enough: bool,
+    pub is_granted: bool,
+    pub currency: String,
+    pub total_balance: String,
+    pub granted_balance: String,
+    pub topped_up_balance: String,
+}
+
+pub fn normalize_deepseek_balance(payload: &Value) -> Result<DeepSeekBalance, PublicError> {
+    let invalid = || PublicError {
+        code: "invalid_provider_fixture".into(),
+        message: "DeepSeek balance response is invalid".into(),
+    };
+    let is_balance_enough = payload
+        .get("is_balance_enough")
+        .and_then(Value::as_bool)
+        .ok_or_else(invalid)?;
+    let is_granted = payload
+        .get("is_granted")
+        .and_then(Value::as_bool)
+        .ok_or_else(invalid)?;
+    let currency = payload
+        .get("balance_infos")
+        .and_then(Value::as_array)
+        .and_then(|infos| infos.first())
+        .and_then(|info| info.get("currency"))
+        .and_then(Value::as_str)
+        .ok_or_else(invalid)?
+        .to_string();
+    let first = payload
+        .get("balance_infos")
+        .and_then(Value::as_array)
+        .and_then(|infos| infos.first())
+        .ok_or_else(invalid)?;
+    let total = first
+        .get("total_balance")
+        .and_then(Value::as_str)
+        .ok_or_else(invalid)?;
+    let granted = first
+        .get("granted_balance")
+        .and_then(Value::as_str)
+        .ok_or_else(invalid)?;
+    let topped_up = first
+        .get("topped_up_balance")
+        .and_then(Value::as_str)
+        .ok_or_else(invalid)?;
+    for amount in [total, granted, topped_up] {
+        let value = amount.parse::<f64>().map_err(|_| invalid())?;
+        if !value.is_finite() || value < 0.0 {
+            return Err(invalid());
+        }
+    }
+    Ok(DeepSeekBalance {
+        is_balance_enough,
+        is_granted,
+        currency,
+        total_balance: total.to_string(),
+        granted_balance: granted.to_string(),
+        topped_up_balance: topped_up.to_string(),
     })
 }
 
@@ -383,6 +462,34 @@ mod tests {
             .contains("devpack/quick-start"));
         assert!(evidence.evidence_note.contains("separate"));
         assert!(evidence.evidence_note.contains("dedicated"));
+    }
+
+    #[test]
+    fn deepseek_balance_fixture_normalizes_without_quota_percent() {
+        let payload: Value = serde_json::from_str(include_str!(
+            "../../../fixtures/providers/deepseek/balance.json"
+        ))
+        .unwrap();
+        let balance = normalize_deepseek_balance(&payload).unwrap();
+        assert!(balance.is_balance_enough);
+        assert!(balance.is_granted);
+        assert_eq!(balance.currency, "CNY");
+        assert_eq!(balance.total_balance, "49.5889");
+        assert_eq!(balance.granted_balance, "46.5889");
+        assert_eq!(balance.topped_up_balance, "3.0000");
+    }
+
+    #[test]
+    fn deepseek_evidence_remains_planned_until_authorized_smoke() {
+        let catalog = ProviderEvidenceCatalog::new();
+        let evidence = catalog.deepseek();
+        assert_eq!(evidence.status, ProviderEvidenceStatus::Planned);
+        assert!(evidence
+            .source_url
+            .as_deref()
+            .unwrap()
+            .contains("api-docs.deepseek.com"));
+        assert!(evidence.evidence_note.contains("authorized smoke"));
     }
 
     #[test]
