@@ -136,6 +136,7 @@ pub struct ProviderEvidenceCatalog {
     kimi_open_platform: KimiOpenPlatformEvidence,
     kimi_code: ProviderEvidence,
     minimax: ProviderEvidence,
+    glm: ProviderEvidence,
 }
 
 impl ProviderEvidenceCatalog {
@@ -183,6 +184,16 @@ impl ProviderEvidenceCatalog {
                         .into(),
                 verified_at: None,
             },
+            glm: ProviderEvidence {
+                status: ProviderEvidenceStatus::Planned,
+                source_url: Some(
+                    "https://docs.z.ai/devpack/quick-start.md".into(),
+                ),
+                evidence_note:
+                    "Official GLM Coding Plan docs confirm separate individual/team/standard API Key management and dedicated Anthropic, OpenAI Chat Completions, and OpenAI Responses endpoints. Live quota and authorized smoke remain pending."
+                        .into(),
+                verified_at: None,
+            },
         }
     }
 
@@ -196,6 +207,10 @@ impl ProviderEvidenceCatalog {
 
     pub fn minimax(&self) -> &ProviderEvidence {
         &self.minimax
+    }
+
+    pub fn glm(&self) -> &ProviderEvidence {
+        &self.glm
     }
 }
 
@@ -354,6 +369,20 @@ mod tests {
             .contains("usage-rules"));
         assert!(evidence.evidence_note.contains("M Plan"));
         assert!(evidence.evidence_note.contains("authorized smoke"));
+    }
+
+    #[test]
+    fn glm_evidence_separates_coding_plan_keys_and_dedicated_endpoints() {
+        let catalog = ProviderEvidenceCatalog::new();
+        let evidence = catalog.glm();
+        assert_eq!(evidence.status, ProviderEvidenceStatus::Planned);
+        assert!(evidence
+            .source_url
+            .as_deref()
+            .unwrap()
+            .contains("devpack/quick-start"));
+        assert!(evidence.evidence_note.contains("separate"));
+        assert!(evidence.evidence_note.contains("dedicated"));
     }
 
     #[test]

@@ -125,6 +125,11 @@ M1 门槛：Mock provider 与本地 fixture 能完成全部主要流程；失败
 - 新增 MiniMax M Plan/Token Plan evidence：官方文档确认 M Plan 的 5 小时与 7 天窗口、图像/视频窗口规则、共享额度和 M Plan Key/standard Key 分离。
 - 未生成猜测的 `/v1/token_plan/remains` 响应 fixture、窗口百分比或模型用量映射；授权 endpoint 返回结构和地区语义仍待用户授权验证。
 
+### GLM evidence 切片（2026-11-30）
+
+- 新增 Z.AI GLM Coding Plan evidence：个人、团队和标准 API Key 分开管理，Coding Plan 使用专用 Anthropic/OpenAI endpoint。
+- 未进行真实授权调用，不生成配额百分比、模型窗口或 MCP 配额 fixture；未知配额保持 unverified。
+
 ## M3：v0.2 历史与订阅
 QP-030 历史保留策略和聚合（不跨单位、不重复共享池）；QP-031 历史视图和周期利用率；QP-032 续费与手动价格；QP-033 预测（最少样本、异常重置处理、不确定性）；QP-034 脱敏导出；QP-035 只读 CLI（权限明确，不输出 secret）。每项先写数据契约与测试。v0.2 不依赖网关。
 
