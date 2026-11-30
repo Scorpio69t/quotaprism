@@ -108,6 +108,18 @@ M1 门槛：Mock provider 与本地 fixture 能完成全部主要流程；失败
 
 顺序可在有证据情况下调整，真实账号 smoke 由用户本地授权执行。不得把社区接口推测当作通过。若未达到 3 个真实 Provider，只称 Demo/开发预览，不标记完整 MVP。
 
+### QP-015 HTTP 安全切片（2026-11-30）
+
+- 新增共享 `prism-http` HTTPS-only 固定目的地、禁 redirect、超时、body limit 和脱敏诊断。
+- 测试覆盖 URL policy、redirect 状态、body limit、TLS 要求、timeout 配置和敏感头脱敏。
+- 未执行真实 endpoint、代理、证书或跨 redirect smoke，不标记真实网络成功。
+
+### QP-020 Kimi evidence 切片（2026-11-30）
+
+- 新增 Provider evidence 状态与公开官方来源：Kimi Open Platform Balance API 和 Kimi Code membership/quota 文档。
+- 新增脱敏 CN balance fixture 和字段规范化测试；余额字段保留 available/voucher/cash 与币种，不生成百分比或推理配额。
+- Kimi Kimi Code 仍保持 Planned：公开文档确认会员配额语义，但未确认稳定 machine-readable quota endpoint 或授权 `/usage` smoke。
+
 ## M3：v0.2 历史与订阅
 QP-030 历史保留策略和聚合（不跨单位、不重复共享池）；QP-031 历史视图和周期利用率；QP-032 续费与手动价格；QP-033 预测（最少样本、异常重置处理、不确定性）；QP-034 脱敏导出；QP-035 只读 CLI（权限明确，不输出 secret）。每项先写数据契约与测试。v0.2 不依赖网关。
 

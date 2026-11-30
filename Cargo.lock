@@ -2892,6 +2892,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "prism-core",
+ "serde_json",
 ]
 
 [[package]]

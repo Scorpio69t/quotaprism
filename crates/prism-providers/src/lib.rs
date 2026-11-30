@@ -1,9 +1,10 @@
 use chrono::{Duration, Utc};
 use prism_core::{
     quota_percent, AccountSnapshot, Balance, Overview, Period, ProviderCapabilities,
-    ProviderMetadata, ProviderSummary, PublicError, QuotaProvider, QuotaSnapshot, QuotaWindow,
-    SourceKind, Unit,
+    ProviderEvidence, ProviderEvidenceStatus, ProviderMetadata, ProviderSummary, PublicError,
+    QuotaProvider, QuotaSnapshot, QuotaWindow, SourceKind, Unit,
 };
+use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -16,6 +17,12 @@ impl QuotaProvider for DemoProvider {
             name: "Offline Demo".into(),
             description: "Simulated local quota data".into(),
             demo: true,
+            evidence: ProviderEvidence {
+                status: ProviderEvidenceStatus::Verified,
+                source_url: None,
+                evidence_note: "Offline synthetic fixture used by the M0 demo".into(),
+                verified_at: Some("2026-11-30".into()),
+            },
         }
     }
 
@@ -119,6 +126,119 @@ impl QuotaProvider for DemoProvider {
     }
 }
 
+#[derive(Clone, Debug)]
+pub struct KimiOpenPlatformEvidence {
+    pub domestic: ProviderEvidence,
+    pub global: ProviderEvidence,
+}
+
+pub struct ProviderEvidenceCatalog {
+    kimi_open_platform: KimiOpenPlatformEvidence,
+    kimi_code: ProviderEvidence,
+}
+
+impl ProviderEvidenceCatalog {
+    pub fn new() -> Self {
+        Self {
+            kimi_open_platform: KimiOpenPlatformEvidence {
+                domestic: ProviderEvidence {
+                    status: ProviderEvidenceStatus::Planned,
+                    source_url: Some(
+                        "https://platform.kimi.com/docs/api/balance.md".into(),
+                    ),
+                    evidence_note:
+                        "Official CN balance endpoint is documented; authorized account smoke and normalization remain pending."
+                            .into(),
+                    verified_at: None,
+                },
+                global: ProviderEvidence {
+                    status: ProviderEvidenceStatus::Planned,
+                    source_url: Some(
+                        "https://platform.kimi.ai/docs/api/balance.md".into(),
+                    ),
+                    evidence_note:
+                        "Official global balance endpoint is documented; authorized account smoke and normalization remain pending."
+                            .into(),
+                    verified_at: None,
+                },
+            },
+            kimi_code: ProviderEvidence {
+                status: ProviderEvidenceStatus::Planned,
+                source_url: Some(
+                    "https://www.kimi.com/code/docs/kimi-code/membership.html".into(),
+                ),
+                evidence_note:
+                    "Official membership quota documentation exists, but no stable machine-readable quota endpoint or authorized /usage evidence is confirmed."
+                        .into(),
+                verified_at: None,
+            },
+        }
+    }
+
+    pub fn kimi_open_platform(&self) -> &KimiOpenPlatformEvidence {
+        &self.kimi_open_platform
+    }
+
+    pub fn kimi_code(&self) -> &ProviderEvidence {
+        &self.kimi_code
+    }
+}
+
+impl Default for ProviderEvidenceCatalog {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KimiOpenPlatformBalance {
+    pub available: String,
+    pub voucher: String,
+    pub cash: String,
+    pub currency: String,
+}
+
+pub fn normalize_kimi_open_platform_balance(
+    payload: &Value,
+    currency: &str,
+) -> Result<KimiOpenPlatformBalance, PublicError> {
+    let invalid = || PublicError {
+        code: "invalid_provider_fixture".into(),
+        message: "Kimi Open Platform balance response is invalid".into(),
+    };
+    if payload.get("code").and_then(Value::as_i64) != Some(0)
+        || payload.get("status").and_then(Value::as_bool) != Some(true)
+    {
+        return Err(invalid());
+    }
+    let data = payload.get("data").ok_or_else(invalid)?;
+    let available = data
+        .get("available_balance")
+        .and_then(Value::as_number)
+        .ok_or_else(invalid)?
+        .to_string();
+    let voucher = data
+        .get("voucher_balance")
+        .and_then(Value::as_number)
+        .ok_or_else(invalid)?
+        .to_string();
+    let cash = data
+        .get("cash_balance")
+        .and_then(Value::as_number)
+        .ok_or_else(invalid)?
+        .to_string();
+    let voucher_value = voucher.parse::<f64>().map_err(|_| invalid())?;
+    if voucher_value < 0.0 {
+        return Err(invalid());
+    }
+    Ok(KimiOpenPlatformBalance {
+        available,
+        voucher,
+        cash,
+        currency: currency.to_string(),
+    })
+}
+
 pub struct ProviderRegistry {
     providers: HashMap<String, Arc<dyn QuotaProvider>>,
 }
@@ -147,6 +267,7 @@ impl ProviderRegistry {
                     description: metadata.description,
                     quota_read: capabilities.quota_read,
                     demo: metadata.demo,
+                    evidence: metadata.evidence,
                 }
             })
             .collect::<Vec<_>>();
@@ -171,6 +292,40 @@ impl ProviderRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kimi_evidence_catalog_distinguishes_open_platform_and_code_membership() {
+        let catalog = ProviderEvidenceCatalog::new();
+        assert_eq!(
+            catalog.kimi_open_platform().domestic.status,
+            ProviderEvidenceStatus::Planned
+        );
+        assert_eq!(
+            catalog.kimi_open_platform().global.status,
+            ProviderEvidenceStatus::Planned
+        );
+        assert_eq!(catalog.kimi_code().status, ProviderEvidenceStatus::Planned);
+        assert!(catalog
+            .kimi_open_platform()
+            .domestic
+            .source_url
+            .as_deref()
+            .unwrap()
+            .contains("api/balance"));
+    }
+
+    #[test]
+    fn kimi_cn_balance_fixture_normalizes_without_percent_or_inference() {
+        let payload: Value = serde_json::from_str(include_str!(
+            "../../../fixtures/providers/kimi-open-platform/balance-cn.json"
+        ))
+        .unwrap();
+        let balance = normalize_kimi_open_platform_balance(&payload, "CNY").unwrap();
+        assert_eq!(balance.available, "49.58894");
+        assert_eq!(balance.voucher, "46.58893");
+        assert_eq!(balance.cash, "3.00001");
+        assert_eq!(balance.currency, "CNY");
+    }
 
     #[test]
     fn registry_only_exposes_registered_demo_provider() {
