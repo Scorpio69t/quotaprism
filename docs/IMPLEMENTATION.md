@@ -51,9 +51,16 @@ M0 门槛：可运行的 Demo + 测试 + 文档真实构建命令。不要直接
 | QP-012 | 账户应用用例、Provider registry、typed IPC | 010,011 | 多账户隔离；无返回 secret；删除一致性；设置持久化（进行中） |
 | QP-013 | Scheduler、时钟注入、singleflight、并发与退避 | 012 | fake clock 测试 401/429/超时/取消；睡眠恢复限流（进行中） |
 | QP-014 | 缓存与错误 UX、状态事件、通知去重 | 013 | 保留上次成功数据；通知不使用过期快照；事件乱序处理（进行中） |
-| QP-015 | HTTP 共用层、安全与脱敏诊断 | 011,013 | redirect、body limit、TLS、敏感头日志测试 |
+| QP-015 | HTTP 共用层、安全与脱敏诊断 | 011,013 | redirect、body limit、TLS、敏感头日志测试（进行中） |
 
 M1 门槛：Mock provider 与本地 fixture 能完成全部主要流程；失败不伪装成零；真实上游调用前先验安全边界。
+
+### QP-015 HTTP 安全切片（2026-11-30）
+
+- 新增独立 `prism-http` crate：HTTPS-only、固定 host allowlist、禁用自动 redirect、超时、响应体上限和脱敏诊断。
+- 不接受 HTTP、用户名/密码 URL 或未注册 host；敏感请求头可用于授权，但不能出现在诊断或脱敏 header 输出中。
+- 单元测试覆盖 URL policy、redirect 状态、body limit、TLS 要求、timeout 默认值、敏感 header 脱敏和诊断 trace。
+- 当前没有真实 Provider 请求、真实 TLS 证书握手、端到端 redirect server、代理或任意官方接口 fixture。
 
 ### QP-010 SQLite 存储切片（2026-11-27）
 
