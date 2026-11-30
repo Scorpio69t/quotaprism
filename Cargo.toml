@@ -6,6 +6,7 @@ members = [
     "crates/prism-security",
     "crates/prism-app",
     "crates/prism-scheduler",
+    "crates/prism-http",
     "apps/desktop/src-tauri",
 ]
 resolver = "2"
@@ -24,4 +25,5 @@ thiserror = "2"
 tempfile = "3"
 keyring = "3"
 uuid = { version = "1", features = ["v4"] }
+reqwest = { version = "0.12.24", default-features = false, features = ["blocking", "rustls-tls"] }
 ts-rs = { version = "12.0.1", features = ["chrono-impl"] }
