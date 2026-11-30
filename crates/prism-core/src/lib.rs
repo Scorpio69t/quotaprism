@@ -100,6 +100,7 @@ pub struct ProviderSummary {
     pub description: String,
     pub quota_read: bool,
     pub demo: bool,
+    pub evidence: ProviderEvidence,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
@@ -135,6 +136,26 @@ pub struct ProviderMetadata {
     pub name: String,
     pub description: String,
     pub demo: bool,
+    pub evidence: ProviderEvidence,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, TS, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderEvidenceStatus {
+    Planned,
+    Experimental,
+    Verified,
+    Unsupported,
+    Disabled,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderEvidence {
+    pub status: ProviderEvidenceStatus,
+    pub source_url: Option<String>,
+    pub evidence_note: String,
+    pub verified_at: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
@@ -202,6 +223,8 @@ pub fn typescript_definitions() -> String {
         ProviderMetadata::decl(&config),
         ProviderCapabilities::decl(&config),
         RefreshStatus::decl(&config),
+        ProviderEvidenceStatus::decl(&config),
+        ProviderEvidence::decl(&config),
     ]
     .into_iter()
     .map(|definition| format!("export {definition}\n"))
