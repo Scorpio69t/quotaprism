@@ -120,6 +120,11 @@ M1 门槛：Mock provider 与本地 fixture 能完成全部主要流程；失败
 - 新增脱敏 CN balance fixture 和字段规范化测试；余额字段保留 available/voucher/cash 与币种，不生成百分比或推理配额。
 - Kimi Kimi Code 仍保持 Planned：公开文档确认会员配额语义，但未确认稳定 machine-readable quota endpoint 或授权 `/usage` smoke。
 
+### QP-021 MiniMax evidence 切片（2026-11-30）
+
+- 新增 MiniMax M Plan/Token Plan evidence：官方文档确认 M Plan 的 5 小时与 7 天窗口、图像/视频窗口规则、共享额度和 M Plan Key/standard Key 分离。
+- 未生成猜测的 `/v1/token_plan/remains` 响应 fixture、窗口百分比或模型用量映射；授权 endpoint 返回结构和地区语义仍待用户授权验证。
+
 ## M3：v0.2 历史与订阅
 QP-030 历史保留策略和聚合（不跨单位、不重复共享池）；QP-031 历史视图和周期利用率；QP-032 续费与手动价格；QP-033 预测（最少样本、异常重置处理、不确定性）；QP-034 脱敏导出；QP-035 只读 CLI（权限明确，不输出 secret）。每项先写数据契约与测试。v0.2 不依赖网关。
 

@@ -135,6 +135,7 @@ pub struct KimiOpenPlatformEvidence {
 pub struct ProviderEvidenceCatalog {
     kimi_open_platform: KimiOpenPlatformEvidence,
     kimi_code: ProviderEvidence,
+    minimax: ProviderEvidence,
 }
 
 impl ProviderEvidenceCatalog {
@@ -172,6 +173,16 @@ impl ProviderEvidenceCatalog {
                         .into(),
                 verified_at: None,
             },
+            minimax: ProviderEvidence {
+                status: ProviderEvidenceStatus::Planned,
+                source_url: Some(
+                    "https://platform.minimax.io/docs/m-plan/usage-rules.md".into(),
+                ),
+                evidence_note:
+                    "Official M Plan docs confirm 5-hour and 7-day windows, shared usage across tools, and separate M Plan/pay-as-you-go API keys. Endpoint response and authorized smoke remain pending."
+                        .into(),
+                verified_at: None,
+            },
         }
     }
 
@@ -181,6 +192,10 @@ impl ProviderEvidenceCatalog {
 
     pub fn kimi_code(&self) -> &ProviderEvidence {
         &self.kimi_code
+    }
+
+    pub fn minimax(&self) -> &ProviderEvidence {
+        &self.minimax
     }
 }
 
@@ -325,6 +340,20 @@ mod tests {
         assert_eq!(balance.voucher, "46.58893");
         assert_eq!(balance.cash, "3.00001");
         assert_eq!(balance.currency, "CNY");
+    }
+
+    #[test]
+    fn minimax_evidence_remains_planned_until_authorized_smoke() {
+        let catalog = ProviderEvidenceCatalog::new();
+        let evidence = catalog.minimax();
+        assert_eq!(evidence.status, ProviderEvidenceStatus::Planned);
+        assert!(evidence
+            .source_url
+            .as_deref()
+            .unwrap()
+            .contains("usage-rules"));
+        assert!(evidence.evidence_note.contains("M Plan"));
+        assert!(evidence.evidence_note.contains("authorized smoke"));
     }
 
     #[test]
