@@ -141,6 +141,7 @@ pub struct ProviderEvidenceCatalog {
     codex: ProviderEvidence,
     claude: ProviderEvidence,
     openrouter: ProviderEvidence,
+    siliconflow: ProviderEvidence,
 }
 
 impl ProviderEvidenceCatalog {
@@ -238,6 +239,16 @@ impl ProviderEvidenceCatalog {
                         .into(),
                 verified_at: None,
             },
+            siliconflow: ProviderEvidence {
+                status: ProviderEvidenceStatus::Planned,
+                source_url: Some(
+                    "https://docs.siliconflow.cn/docs/userguide/faqs/misc_finance".into(),
+                ),
+                evidence_note:
+                    "Official finance docs confirm recharge and usage bills, while a stable account balance API and authorized live response schema remain pending."
+                        .into(),
+                verified_at: None,
+            },
         }
     }
 
@@ -271,6 +282,10 @@ impl ProviderEvidenceCatalog {
 
     pub fn openrouter(&self) -> &ProviderEvidence {
         &self.openrouter
+    }
+
+    pub fn siliconflow(&self) -> &ProviderEvidence {
+        &self.siliconflow
     }
 }
 
@@ -657,6 +672,20 @@ mod tests {
         assert_eq!(usage.usage_weekly, 93.456565498);
         assert_eq!(usage.usage_monthly, 420.006262049);
         assert!(!usage.is_free_tier);
+    }
+
+    #[test]
+    fn siliconflow_evidence_remains_planned_without_balance_endpoint_evidence() {
+        let catalog = ProviderEvidenceCatalog::new();
+        let evidence = catalog.siliconflow();
+        assert_eq!(evidence.status, ProviderEvidenceStatus::Planned);
+        assert!(evidence
+            .source_url
+            .as_deref()
+            .unwrap()
+            .contains("misc_finance"));
+        assert!(evidence.evidence_note.contains("balance"));
+        assert!(evidence.evidence_note.contains("authorized"));
     }
 
     #[test]

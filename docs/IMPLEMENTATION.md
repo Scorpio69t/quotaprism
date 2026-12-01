@@ -156,6 +156,11 @@ M1 门槛：Mock provider 与本地 fixture 能完成全部主要流程；失败
 - 新增 Claude evidence：区分 Pro/Max/Ultra 订阅用量、Claude 与 Claude Code 共享额度、Console/API credits 单独计费。
 - 未进行真实账户 smoke，不生成固定剩余、重置时间或 RPM 配额百分比；实时状态待授权验证。
 
+### SiliconFlow evidence 切片（2026-12-01）
+
+- 新增 SiliconFlow evidence：官方文档确认充值、费用账单、月消费用量等级和动态限流。
+- 未确认稳定公开余额 API、实时响应 schema 或授权 account smoke；不生成余额百分比或重置窗口。
+
 ## M3：v0.2 历史与订阅
 QP-030 历史保留策略和聚合（不跨单位、不重复共享池）；QP-031 历史视图和周期利用率；QP-032 续费与手动价格；QP-033 预测（最少样本、异常重置处理、不确定性）；QP-034 脱敏导出；QP-035 只读 CLI（权限明确，不输出 secret）。每项先写数据契约与测试。v0.2 不依赖网关。
 
