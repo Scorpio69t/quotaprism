@@ -140,6 +140,11 @@ M1 门槛：Mock provider 与本地 fixture 能完成全部主要流程；失败
 - 新增 Codex evidence：官方 pricing 确认 ChatGPT plan allowance、可选 credits/PAYG 与独立 API Key billing。
 - 不生成固定本地消息上限、云任务倍率、固定剩余百分比或模型窗口；实时 allowance/reset 待授权 dashboard/API 验证。
 
+### OpenRouter evidence 切片（2026-12-01）
+
+- 新增 OpenRouter evidence：官方 limits 文档确认 key limit、remaining、budgets、usage 和 reset 字段。
+- 不保存 API Key、不发起真实请求、不推断剩余百分比；授权 `/api/v1/key` live smoke 和响应 schema 待验证。
+
 ### Kimi Code authorized smoke（2026-12-01）
 
 - 使用用户授权的旧 Kimi Token Plan/API Key，运行本地 Kimi CLI `/usage` smoke。
