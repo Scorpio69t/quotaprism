@@ -11,7 +11,7 @@
 | MiniMax | M Plan/Token Plan 5h+weekly quota | 官方 M Plan usage/plan docs；`/v1/token_plan/remains` 待授权响应验证 | P0 | Evidence only；未 authorized smoke |
 | GLM Coding | Coding Plan 配额/支持工具/MCP | 官方 Coding Plan quickstart 与专用 endpoint；Key 类型待授权验证 | P0 | Evidence only；未 authorized smoke |
 | DeepSeek | API 余额（币种/现金/赠送余额） | 官方 `/user/balance` 文档方向待 page 固定；需授权 API Key smoke | P0 | Evidence only；未 authorized smoke |
-| Codex | 官方 CLI/支持的用量来源 | 依当前 CLI 版本、官方可用接口 | P0 | Planned |
+| Codex | 订阅 allowance/credits/API-key billing | 官方 Codex pricing 与 usage dashboard；动态模型/任务消耗和当前 reset 待授权验证 | P0 | Evidence only；未 authorized smoke |
 | Claude Code | 官方用量来源 | 仅允许的认证/客户端方式 | P0 | Planned |
 | MiMo / 百炼 / 火山 / Step / OpenCode Go | Plan、credits 等 | 独立调研 | P1 | Planned |
 | OpenRouter / 硅基流动 / New API | 余额、消费 | 官方管理 API | P1 | Planned |
@@ -27,6 +27,7 @@
 - MiniMax M Plan 官方文档确认共享 5 小时与 7 天窗口、图像/视频只受周窗口约束、M Plan Key 与标准 pay-as-you-go Key 不可互换；不生成猜测的 `/v1/token_plan/remains` 响应 fixture。
 - Z.AI 官方文档将个人 Coding Plan、团队 Coding Plan 与标准 API Key 分开管理；Coding Plan 支持 Anthropic、OpenAI Chat Completions 和 OpenAI Responses 专用 Base URL，并限制在官方支持工具内使用。配额状态与实时返回结构仍待 authorized smoke，保持 Planned。
 - DeepSeek 官方文档确认 OpenAI/Anthropic 兼容 API 与余额查询方向；余额是 currency + total/granted/topped_up 字段，不是推理配额百分比。当前保留脱敏 fixture 和 normalized 结构，待授权 `/user/balance` smoke 确认状态。
+- Codex 官方 pricing 文档确认 ChatGPT 订阅 allowance、可选 credits/PAYG 和独立 API Key billing；任务消耗随模型、上下文、工具和云/本地模式变化，不应固定为消息上限或百分比。真实当前 allowance/reset 需授权 dashboard 或官方可用接口 smoke。
 - 当前仓库没有真实账户、API Key 或 authorized smoke；只有脱敏 fixture、响应字段映射和状态证据。不得把 docs/、member/console 数据或社区抓包未授权接口标记为 verified。
 
 当前 Demo 使用与桌面窗口相同的 Rust DTO，并以字符串传输计数和金额。同步 trait 是离线阶段的最小接口，真实适配前需要补充异步、取消、超时、认证与验证能力，见 [ADR-0002](adr/0002-m0-demo-contract.md)。
