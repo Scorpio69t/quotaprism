@@ -10,6 +10,7 @@
     "test": "pnpm --filter @quotaprism/desktop test",
     "lint": "pnpm --filter @quotaprism/desktop lint",
     "format:check": "pnpm --filter @quotaprism/desktop format:check",
-    "tauri": "pnpm --filter @quotaprism/desktop tauri"
+    "tauri": "pnpm --filter @quotaprism/desktop tauri",
+    "smoke:openrouter": "node scripts/provider-smoke.mjs openrouter"
   }
 }

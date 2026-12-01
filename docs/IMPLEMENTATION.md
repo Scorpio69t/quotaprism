@@ -161,6 +161,12 @@ M1 门槛：Mock provider 与本地 fixture 能完成全部主要流程；失败
 - 新增 SiliconFlow evidence：官方文档确认充值、费用账单、月消费用量等级和动态限流。
 - 未确认稳定公开余额 API、实时响应 schema 或授权 account smoke；不生成余额百分比或重置窗口。
 
+### Authorized smoke 运行入口（2026-12-01）
+
+- 新增 `pnpm smoke:openrouter`，仅读取进程环境变量 `OPENROUTER_API_KEY`，只请求 `GET https://openrouter.ai/api/v1/key`。
+- 脚本禁止 redirect、限制响应解析为脱敏结构，不打印 Key、不保存响应 body、不发起生成请求。
+- 缺失 Key、HTTP 错误、非 JSON 和意外 schema 均返回结构化失败状态；无真实账户不标记 verified。
+
 ## M3：v0.2 历史与订阅
 QP-030 历史保留策略和聚合（不跨单位、不重复共享池）；QP-031 历史视图和周期利用率；QP-032 续费与手动价格；QP-033 预测（最少样本、异常重置处理、不确定性）；QP-034 脱敏导出；QP-035 只读 CLI（权限明确，不输出 secret）。每项先写数据契约与测试。v0.2 不依赖网关。
 
