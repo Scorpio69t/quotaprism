@@ -146,6 +146,11 @@ M1 门槛：Mock provider 与本地 fixture 能完成全部主要流程；失败
 - CLI 确认账户达到周（7 天）额度上限；未记录完整 Key、账户标识、精确剩余、重置时间或日志内容。
 - 将 Kimi Code evidence 标记为 verified，但不等于精确配额百分比或稳定 HTTP quota endpoint 验证。
 
+### Claude evidence 切片（2026-12-01）
+
+- 新增 Claude evidence：区分 Pro/Max/Ultra 订阅用量、Claude 与 Claude Code 共享额度、Console/API credits 单独计费。
+- 未进行真实账户 smoke，不生成固定剩余、重置时间或 RPM 配额百分比；实时状态待授权验证。
+
 ## M3：v0.2 历史与订阅
 QP-030 历史保留策略和聚合（不跨单位、不重复共享池）；QP-031 历史视图和周期利用率；QP-032 续费与手动价格；QP-033 预测（最少样本、异常重置处理、不确定性）；QP-034 脱敏导出；QP-035 只读 CLI（权限明确，不输出 secret）。每项先写数据契约与测试。v0.2 不依赖网关。
 
