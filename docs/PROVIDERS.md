@@ -15,7 +15,8 @@
 | Claude Code | 订阅共享/Console PAYG/API 配额 | 官方订阅与 API 计费文档；实时剩余/重置待授权验证 | P0 | Evidence only；未 authorized smoke |
 | MiMo / 百炼 / 火山 / Step / OpenCode Go | Plan、credits 等 | 独立调研 | P1 | Planned |
 | OpenRouter | Key/工作区限额、预算、usage | 官方 `/api/v1/key` 与 usage accounting；需授权 Key | P1 | Evidence only；未 authorized smoke |
-| 硅基流动 / New API | 余额、消费 | 官方管理 API待核 | P1 | Planned |
+| 硅基流动 | 余额、消费、用量等级 | 官方财务/用量文档；余额 API 与实时结构待授权验证 | P1 | Evidence only；未 authorized smoke |
+| New API | 余额、消费 | 使用硅基流动部署实例时核对官方管理 API；无统一公共 endpoint | P1 | Planned |
 | Cursor / Gemini / Copilot / Qoder | 可提供的额度指标 | 官方文档和授权 | P2 | Planned |
 | Custom | 用户声明的 JSON 读取契约 | 后续 allowlist、schema 与 SSRF 防护 | P2 | Planned |
 
@@ -31,6 +32,7 @@
 - DeepSeek 官方文档确认 OpenAI/Anthropic 兼容 API 与余额查询方向；余额是 currency + total/granted/topped_up 字段，不是推理配额百分比。当前保留脱敏 fixture 和 normalized 结构，待授权 `/user/balance` smoke 确认状态。
 - Claude 官方文档确认 Pro/Max/Ultra 订阅与 Claude/Claude Code 共享额度，Console/API credits 与订阅配额分开计费；实时剩余和重置仍待授权账户验证，保持 Evidence only。
 - OpenRouter 官方 limits 文档确认 `GET /api/v1/key` 可返回 key limit、remaining、budgets、usage 和 reset；实时授权响应及精确 schema 待 smoke，保持 Evidence only。
+- SiliconFlow 官方文档确认充值、费用账单、月消费用量等级和动态限流；稳定公开余额 API 与实时响应 schema 往授权账户验证，保持 Evidence only。
 - Codex 官方 pricing 文档确认 ChatGPT 订阅 allowance、可选 credits/PAYG 和独立 API Key billing；任务消耗随模型、上下文、工具和云/本地模式变化，不应固定为消息上限或百分比。真实当前 allowance/reset 需授权 dashboard 或官方可用接口 smoke。
 - 当前仓库没有真实账户、API Key 或 authorized smoke；只有脱敏 fixture、响应字段映射和状态证据。不得把 docs/、member/console 数据或社区抓包未授权接口标记为 verified。
 
