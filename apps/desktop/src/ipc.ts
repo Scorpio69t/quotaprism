@@ -17,6 +17,10 @@ export const ipc = {
   listAccounts: () => invoke<AccountSummary[]>("list_accounts"),
   addAccount: (input: AddAccountInput) =>
     invoke<AccountSummary>("add_account", { input }),
+  connectOpenRouter: (alias: string, apiKey: string) =>
+    invoke<AccountSummary>("connect_openrouter", { alias, apiKey }),
+  connectDeepSeek: (alias: string, apiKey: string) =>
+    invoke<AccountSummary>("connect_deepseek", { alias, apiKey }),
   updateAccount: (accountId: string, input: UpdateAccountInput) =>
     invoke<AccountSummary>("update_account", { accountId, input }),
   removeAccount: (accountId: string) =>
@@ -25,7 +29,7 @@ export const ipc = {
   hidePanel: () => invoke<void>("hide_panel"),
   setPanelPinned: (pinned: boolean) =>
     invoke<void>("set_panel_pinned", { pinned }),
-  onRefresh: (handler: () => void) => listen("demo://refresh", handler),
+  onRefresh: (handler: () => void) => listen("quota://updated", handler),
   onRefreshStatus: (handler: (event: { payload: RefreshStatus }) => void) =>
     listen("refresh://state", handler),
   onAccountsChanged: (handler: () => void) =>

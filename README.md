@@ -8,7 +8,7 @@ A beautiful, local-first AI quota and subscription monitor, designed to evolve i
 
 ![Status](https://img.shields.io/badge/status-demo%20%2F%20pre--alpha-blue) ![License](https://img.shields.io/badge/license-MIT-green) ![Stack](https://img.shields.io/badge/stack-Rust%20%2B%20Tauri%202-orange)
 
-> **Project status:** offline desktop demo with Windows smoke-tested tray and dashboard. No live provider integrations or released installers; macOS remains untested. Other features below are planned.
+> **Project status:** development preview with a Windows smoke-tested demo and experimental, read-only DeepSeek balance and OpenRouter connectors. DeepSeek connection and manual refresh have passed an authorized Windows check; OpenRouter live authorization remains unverified. No installers have been released, and macOS runtime testing remains outstanding.
 
 ## Why QuotaPrism?
 
@@ -52,7 +52,49 @@ pnpm test
 pnpm build
 ```
 
-The demo contains fictional data and needs no credentials. Close the dashboard to hide it; quit from the tray menu. The current UI is English and follows the system theme. After changing Rust DTOs, run `cargo run -p prism-core --example export_types`; the Rust tests check the generated file. Platform limitations are recorded in the [implementation plan](docs/IMPLEMENTATION.md).
+The demo contains fictional data and needs no credentials. Close the dashboard to hide it; quit from the tray menu. English/Chinese and system/light/dark appearance can be selected separately in each window. After changing Rust DTOs, run `cargo run -p prism-core --example export_types`; the Rust tests check the generated file. Platform limitations are recorded in the [implementation plan](docs/IMPLEMENTATION.md).
+
+### Experimental DeepSeek account
+
+In the dashboard, choose **Connect DeepSeek**, enter an alias and your DeepSeek platform API key locally, then select **Verify and connect**. The app reads account balances from the official API and displays available, granted and topped-up balances separately by currency, without inventing quota percentages. It stores the key in the system credential store and sends no model requests. A limited authorized Windows check has passed; the connector remains experimental pending broader lifecycle and cross-platform validation.
+
+To run the production adapter's opt-in smoke test from the project root on Windows, enter the key at the hidden prompt, not in chat, command text or source files. Share only the pass/fail result and any sanitized error code:
+
+```powershell
+$secret = Read-Host "DeepSeek API key" -AsSecureString
+$ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
+try {
+    $env:DEEPSEEK_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
+    cargo test -p prism-providers authorized_deepseek_live_smoke -- --ignored
+} finally {
+    Remove-Item Env:\DEEPSEEK_API_KEY -ErrorAction SilentlyContinue
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
+    $secret.Dispose()
+}
+```
+
+The environment value is visible to the test process and potentially to other processes with sufficient local access. The smoke test does not write the key to the app's credential store.
+
+### Experimental OpenRouter account
+
+In the dashboard, choose **Connect OpenRouter**, enter an alias and your own API key locally, then select **Verify and connect**. The app makes a read-only request to OpenRouter and stores the key in the system credential store; it does not send model requests. Saved quota snapshots and aliases are stored locally in SQLite. The connector is experimental until authorized live validation succeeds; see [provider details and limitations](docs/PROVIDERS.md).
+
+To run the production adapter's opt-in smoke test on Windows, enter the key at the hidden prompt below, not in chat or source files. Share only the pass/fail result:
+
+```powershell
+$secret = Read-Host "OpenRouter API key" -AsSecureString
+$ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
+try {
+    $env:OPENROUTER_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
+    cargo test -p prism-providers authorized_openrouter_live_smoke -- --ignored
+} finally {
+    Remove-Item Env:\OPENROUTER_API_KEY -ErrorAction SilentlyContinue
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
+    $secret.Dispose()
+}
+```
+
+The environment value is visible to the test process and potentially to other processes with sufficient local access. The smoke test does not write the key to the app's credential store.
 
 ## Architecture & documentation
 

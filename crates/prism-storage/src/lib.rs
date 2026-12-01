@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use prism_core::AccountSnapshot;
+use prism_core::{AccountSnapshot, QuotaSnapshot, SourceKind};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::path::Path;
 
@@ -48,10 +48,6 @@ impl SqliteStore {
     }
 
     pub fn save_account_snapshot(&self, account: &AccountSnapshot) -> Result<(), StorageError> {
-        let normalized = serde_json::to_string(&account.snapshot)?;
-        let source = match &account.snapshot.source {
-            prism_core::SourceKind::Demo => "demo",
-        };
         let transaction = self.connection.unchecked_transaction()?;
 
         transaction.execute(
@@ -77,33 +73,29 @@ impl SqliteStore {
                 Utc::now().to_rfc3339()
             ],
         )?;
-        transaction.execute(
-            r#"
-            INSERT INTO quota_snapshots (
-                account_id,
-                observed_at,
-                source,
-                schema_version,
-                normalized_json
-            )
-            VALUES (?1, ?2, ?3, ?4, ?5)
-            ON CONFLICT(account_id) DO UPDATE SET
-                observed_at = excluded.observed_at,
-                source = excluded.source,
-                schema_version = excluded.schema_version,
-                normalized_json = excluded.normalized_json
-            "#,
-            params![
-                account.account_id,
-                account.snapshot.observed_at.to_rfc3339(),
-                source,
-                SCHEMA_VERSION,
-                normalized,
-            ],
-        )?;
-
+        write_snapshot(&transaction, &account.account_id, &account.snapshot)?;
         transaction.commit()?;
         Ok(())
+    }
+
+    pub fn save_account_with_snapshot(
+        &self,
+        account: &StoredAccount,
+        snapshot: &QuotaSnapshot,
+    ) -> Result<(), StorageError> {
+        let transaction = self.connection.unchecked_transaction()?;
+        write_account(&transaction, account)?;
+        write_snapshot(&transaction, &account.account_id, snapshot)?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    pub fn save_existing_snapshot(
+        &self,
+        account_id: &str,
+        snapshot: &QuotaSnapshot,
+    ) -> Result<(), StorageError> {
+        write_snapshot(&self.connection, account_id, snapshot)
     }
 
     pub fn get_account(&self, account_id: &str) -> Result<Option<AccountSnapshot>, StorageError> {
@@ -182,38 +174,7 @@ impl SqliteStore {
     }
 
     pub fn save_account(&self, account: &StoredAccount) -> Result<(), StorageError> {
-        let credential_ref = account.credential_ref.as_deref();
-        self.connection.execute(
-            r#"
-            INSERT INTO accounts (
-                account_id,
-                provider_id,
-                provider_name,
-                alias,
-                credential_ref,
-                enabled,
-                created_at
-            )
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-            ON CONFLICT(account_id) DO UPDATE SET
-                provider_id = excluded.provider_id,
-                provider_name = excluded.provider_name,
-                alias = excluded.alias,
-                credential_ref = excluded.credential_ref,
-                enabled = excluded.enabled,
-                created_at = excluded.created_at
-            "#,
-            params![
-                account.account_id,
-                account.provider_id,
-                account.provider_name,
-                account.alias,
-                credential_ref,
-                account.enabled as i64,
-                account.created_at.to_rfc3339()
-            ],
-        )?;
-        Ok(())
+        write_account(&self.connection, account)
     }
 
     pub fn get_stored_account(
@@ -325,6 +286,67 @@ impl SqliteStore {
     }
 }
 
+fn write_account(connection: &Connection, account: &StoredAccount) -> Result<(), StorageError> {
+    connection.execute(
+        r#"
+        INSERT INTO accounts (
+            account_id, provider_id, provider_name, alias, credential_ref, enabled, created_at
+        )
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+        ON CONFLICT(account_id) DO UPDATE SET
+            provider_id = excluded.provider_id,
+            provider_name = excluded.provider_name,
+            alias = excluded.alias,
+            credential_ref = excluded.credential_ref,
+            enabled = excluded.enabled,
+            created_at = excluded.created_at
+        "#,
+        params![
+            account.account_id,
+            account.provider_id,
+            account.provider_name,
+            account.alias,
+            account.credential_ref,
+            account.enabled as i64,
+            account.created_at.to_rfc3339()
+        ],
+    )?;
+    Ok(())
+}
+
+fn write_snapshot(
+    connection: &Connection,
+    account_id: &str,
+    snapshot: &QuotaSnapshot,
+) -> Result<(), StorageError> {
+    let normalized = serde_json::to_string(snapshot)?;
+    let source = match snapshot.source {
+        SourceKind::Demo => "demo",
+        SourceKind::OfficialApi => "official_api",
+    };
+    connection.execute(
+        r#"
+        INSERT INTO quota_snapshots (
+            account_id, observed_at, source, schema_version, normalized_json
+        )
+        VALUES (?1, ?2, ?3, ?4, ?5)
+        ON CONFLICT(account_id) DO UPDATE SET
+            observed_at = excluded.observed_at,
+            source = excluded.source,
+            schema_version = excluded.schema_version,
+            normalized_json = excluded.normalized_json
+        "#,
+        params![
+            account_id,
+            snapshot.observed_at.to_rfc3339(),
+            source,
+            SCHEMA_VERSION,
+            normalized,
+        ],
+    )?;
+    Ok(())
+}
+
 fn apply_migrations(connection: &mut Connection) -> Result<(), StorageError> {
     let version = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
     if version > SCHEMA_VERSION {
@@ -411,11 +433,24 @@ mod tests {
                     next_recovery_at: Some(observed_at + Duration::minutes(78)),
                 }],
                 balances: vec![Balance {
-                    amount: "24.50".into(),
+                    amount: Some("24.50".into()),
                     currency: "USD".into(),
+                    kind: None,
                 }],
+                balance_sufficient: None,
             },
         }
+    }
+
+    #[test]
+    fn older_snapshots_keep_balance_details_unknown() {
+        let snapshot: QuotaSnapshot = serde_json::from_str(
+            r#"{"observedAt":"2026-01-01T00:00:00Z","source":"demo","windows":[],"balances":[{"amount":"24.50","currency":"USD"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(snapshot.balance_sufficient, None);
+        assert_eq!(snapshot.balances[0].kind, None);
+        assert_eq!(snapshot.balances[0].amount.as_deref(), Some("24.50"));
     }
 
     #[test]
@@ -433,7 +468,10 @@ mod tests {
         let account = store.get_account("demo-1").unwrap().unwrap();
         assert_eq!(account.account_id, "demo-1");
         assert_eq!(account.snapshot.windows[0].used.as_deref(), Some("32"));
-        assert_eq!(account.snapshot.balances[0].amount, "24.50");
+        assert_eq!(
+            account.snapshot.balances[0].amount.as_deref(),
+            Some("24.50")
+        );
         assert_eq!(store.list_accounts().unwrap().len(), 1);
     }
 
@@ -444,6 +482,21 @@ mod tests {
         assert!(store.delete_account("demo-1").unwrap());
         assert!(store.get_account("demo-1").unwrap().is_none());
         assert!(store.list_accounts().unwrap().is_empty());
+    }
+
+    #[test]
+    fn refreshing_a_deleted_account_cannot_recreate_it() {
+        let store = SqliteStore::open_in_memory().unwrap();
+        let account = demo_account();
+        store.save_account_snapshot(&account).unwrap();
+        assert!(store.delete_account(&account.account_id).unwrap());
+        assert!(store
+            .save_existing_snapshot(&account.account_id, &account.snapshot)
+            .is_err());
+        assert!(store
+            .get_stored_account(&account.account_id)
+            .unwrap()
+            .is_none());
     }
 
     #[test]

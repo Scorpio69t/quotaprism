@@ -25,12 +25,15 @@ pub struct QuotaSnapshot {
     pub source: SourceKind,
     pub windows: Vec<QuotaWindow>,
     pub balances: Vec<Balance>,
+    #[serde(default)]
+    pub balance_sufficient: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum SourceKind {
     Demo,
+    OfficialApi,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
@@ -69,8 +72,18 @@ pub enum Period {
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Balance {
-    pub amount: String,
+    pub amount: Option<String>,
     pub currency: String,
+    #[serde(default)]
+    pub kind: Option<BalanceKind>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, TS, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BalanceKind {
+    Total,
+    Granted,
+    ToppedUp,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
@@ -99,6 +112,8 @@ pub struct ProviderSummary {
     pub name: String,
     pub description: String,
     pub quota_read: bool,
+    #[serde(default)]
+    pub balance_read: bool,
     pub demo: bool,
     pub evidence: ProviderEvidence,
 }
@@ -162,6 +177,8 @@ pub struct ProviderEvidence {
 #[serde(rename_all = "camelCase")]
 pub struct ProviderCapabilities {
     pub quota_read: bool,
+    #[serde(default)]
+    pub balance_read: bool,
 }
 
 impl std::fmt::Display for PublicError {
@@ -215,6 +232,7 @@ pub fn typescript_definitions() -> String {
         Unit::decl(&config),
         Period::decl(&config),
         Balance::decl(&config),
+        BalanceKind::decl(&config),
         PublicError::decl(&config),
         ProviderSummary::decl(&config),
         AccountSummary::decl(&config),

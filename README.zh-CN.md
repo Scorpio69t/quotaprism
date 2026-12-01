@@ -6,7 +6,7 @@
 
 [English](README.md) · [开发路线](docs/ROADMAP.md) · [系统架构](docs/ARCHITECTURE.md) · [Agent 开发规范](AGENTS.md)
 
-> 当前为开发预览：已有 Windows 实测的离线 Demo、主窗口和托盘面板；没有真实厂商适配或发布安装包。macOS 尚未实测。下列其他功能仍为计划。
+> 当前为开发预览：已有 Windows 实测的离线 Demo、主窗口和托盘面板，以及实验性的 DeepSeek 余额和 OpenRouter 只读接入。DeepSeek 已通过 Windows 真实授权连接与手动刷新；OpenRouter 真实授权尚未验证。尚无发布安装包，macOS 运行时仍待实测。
 
 ## 为什么做这个项目
 
@@ -49,7 +49,49 @@ pnpm test
 pnpm build
 ```
 
-开发时从托盘打开快捷面板，关闭主窗口只会隐藏；通过托盘菜单 Quit 退出。Demo 数据完全虚构、不使用 Key；当前仅英文并跟随系统主题。领域 DTO 变更后运行 `cargo run -p prism-core --example export_types` 并提交生成结果。平台验证和待办详见 [实施清单](docs/IMPLEMENTATION.md)。
+开发时从托盘打开快捷面板，关闭主窗口只会隐藏；通过托盘菜单 Quit 退出。Demo 数据完全虚构、不使用 Key；每个窗口均可独立选择中英文和跟随系统/深色/浅色主题。领域 DTO 变更后运行 `cargo run -p prism-core --example export_types` 并提交生成结果。平台验证和待办详见 [实施清单](docs/IMPLEMENTATION.md)。
+
+### 实验性连接 DeepSeek
+
+在仪表盘选择“连接 DeepSeek”，在本机输入账户名称和自己的 DeepSeek 平台 API Key，再选择“验证并连接”。应用仅查询官方 API 账户余额；可用、赠送和充值余额按币种分别显示，不推算额度百分比。密钥保存在系统凭据库；不会调用模型。Windows 已进行有限真实账户验证，完整生命周期和双平台验收前仍为实验性，详见 [供应商接入规范](docs/PROVIDERS.md)。
+
+也可在项目根目录的 Windows PowerShell 中，通过隐藏输入运行生产适配器授权 smoke。**不要把密钥粘贴到聊天、命令文本或源文件中**；只需分享通过/失败和脱敏错误代码：
+
+```powershell
+$secret = Read-Host "DeepSeek API key" -AsSecureString
+$ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
+try {
+    $env:DEEPSEEK_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
+    cargo test -p prism-providers authorized_deepseek_live_smoke -- --ignored
+} finally {
+    Remove-Item Env:\DEEPSEEK_API_KEY -ErrorAction SilentlyContinue
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
+    $secret.Dispose()
+}
+```
+
+环境变量对测试进程可见，也可能被有足够本机权限的其他进程读取；该测试不会将密钥写入应用凭据库。
+
+### 实验性连接 OpenRouter
+
+在仪表盘选择“连接 OpenRouter”，在本机输入账户名称和自己的 API Key，再选择“验证并连接”。应用仅向 OpenRouter 发起只读请求，并将密钥保存在系统凭据库；不会调用模型。规范化快照和账户名称保存在本机 SQLite。完成真实授权验证前，此接入始终标记为实验性；语义及限制见 [供应商接入规范](docs/PROVIDERS.md)。
+
+在 Windows 上，可通过隐藏输入提示运行生产适配器的自愿 smoke 测试；不要将密钥粘贴到聊天或源文件中，只需分享通过/失败结果：
+
+```powershell
+$secret = Read-Host "OpenRouter API key" -AsSecureString
+$ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
+try {
+    $env:OPENROUTER_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
+    cargo test -p prism-providers authorized_openrouter_live_smoke -- --ignored
+} finally {
+    Remove-Item Env:\OPENROUTER_API_KEY -ErrorAction SilentlyContinue
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
+    $secret.Dispose()
+}
+```
+
+测试进程能够读取环境变量，具有足够本机权限的其他进程也可能读取；该测试不会将密钥写入应用凭据库。
 
 ## 文档导航
 

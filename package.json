@@ -7,7 +7,7 @@
     "dev": "pnpm --filter @quotaprism/desktop dev",
     "build": "pnpm --filter @quotaprism/desktop build",
     "typecheck": "pnpm --filter @quotaprism/desktop typecheck",
-    "test": "pnpm --filter @quotaprism/desktop test",
+    "test": "pnpm --filter @quotaprism/desktop test && node --test scripts/provider-smoke.test.mjs",
     "lint": "pnpm --filter @quotaprism/desktop lint",
     "format:check": "pnpm --filter @quotaprism/desktop format:check",
     "tauri": "pnpm --filter @quotaprism/desktop tauri",

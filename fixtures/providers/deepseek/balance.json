@@ -1,12 +1,17 @@
 {
-  "is_balance_enough": true,
-  "is_granted": true,
+  "is_available": true,
   "balance_infos": [
     {
       "currency": "CNY",
       "total_balance": "49.5889",
       "granted_balance": "46.5889",
       "topped_up_balance": "3.0000"
+    },
+    {
+      "currency": "USD",
+      "total_balance": "0.00123456789012345678",
+      "granted_balance": "0",
+      "topped_up_balance": "0.00123456789012345678"
     }
   ]
 }
