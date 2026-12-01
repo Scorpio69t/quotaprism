@@ -4,9 +4,77 @@ use prism_core::{
     ProviderEvidence, ProviderEvidenceStatus, ProviderMetadata, ProviderSummary, PublicError,
     QuotaProvider, QuotaSnapshot, QuotaWindow, SourceKind, Unit,
 };
+use prism_http::HttpError;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
+
+mod deepseek;
+mod openrouter;
+pub use deepseek::{
+    normalize_deepseek_balance, DeepSeekBalance, DeepSeekBalanceInfo, DeepSeekProvider,
+};
+pub use openrouter::{
+    normalize_openrouter_key_usage, FreeModelDailyRequests, OpenRouterKeyUsage, OpenRouterProvider,
+};
+
+pub trait CredentialedQuotaProvider: Send + Sync {
+    fn metadata(&self) -> ProviderMetadata;
+    fn capabilities(&self) -> ProviderCapabilities;
+    fn fetch_quota(
+        &self,
+        credential: &prism_security::SecretValue,
+    ) -> Result<QuotaSnapshot, PublicError>;
+}
+
+fn credentialed_http_error(provider: &str, error: HttpError) -> PublicError {
+    let (code, message) = match error {
+        HttpError::Timeout => ("timeout", "request timed out"),
+        HttpError::Tls => ("tls_error", "TLS verification failed"),
+        HttpError::Transport => ("network_error", "could not be reached"),
+        HttpError::Redirect => ("unexpected_redirect", "redirected the request"),
+        HttpError::BodyLimitExceeded => (
+            "invalid_provider_response",
+            "response exceeded the size limit",
+        ),
+        HttpError::InvalidPolicy(_) | HttpError::InvalidUrl => (
+            "http_configuration_error",
+            "request configuration is invalid",
+        ),
+    };
+    PublicError {
+        code: code.into(),
+        message: format!("{provider} {message}"),
+    }
+}
+
+fn check_credentialed_status(
+    provider: &str,
+    subject: &str,
+    status: u16,
+) -> Result<(), PublicError> {
+    let (code, message) = match status {
+        200..=299 => return Ok(()),
+        401 => ("auth_required", "rejected the API key".to_string()),
+        403 => ("permission_denied", format!("denied access to {subject}")),
+        429 => (
+            "rate_limited",
+            "rate limit reached; retry later".to_string(),
+        ),
+        500..=599 => (
+            "upstream_unavailable",
+            "is temporarily unavailable".to_string(),
+        ),
+        _ => (
+            "provider_http_error",
+            "returned an unexpected status".to_string(),
+        ),
+    };
+    Err(PublicError {
+        code: code.into(),
+        message: format!("{provider} {message}"),
+    })
+}
 
 pub struct DemoProvider;
 
@@ -27,7 +95,10 @@ impl QuotaProvider for DemoProvider {
     }
 
     fn capabilities(&self) -> ProviderCapabilities {
-        ProviderCapabilities { quota_read: true }
+        ProviderCapabilities {
+            quota_read: true,
+            balance_read: true,
+        }
     }
 
     fn fetch_overview(&self) -> Result<Overview, PublicError> {
@@ -41,6 +112,7 @@ impl QuotaProvider for DemoProvider {
                 source: SourceKind::Demo,
                 windows,
                 balances,
+                balance_sufficient: None,
             },
         };
         Ok(Overview {
@@ -117,8 +189,9 @@ impl QuotaProvider for DemoProvider {
                         next_recovery_at: None,
                     }],
                     vec![Balance {
-                        amount: "24.50".into(),
+                        amount: Some("24.50".into()),
                         currency: "USD".into(),
+                        kind: None,
                     }],
                 ),
             ],
@@ -200,14 +273,14 @@ impl ProviderEvidenceCatalog {
                 verified_at: None,
             },
             deepseek: ProviderEvidence {
-                status: ProviderEvidenceStatus::Planned,
+                status: ProviderEvidenceStatus::Experimental,
                 source_url: Some(
-                    "https://api-docs.deepseek.com/".into(),
+                    "https://api-docs.deepseek.com/api/get-user-balance/".into(),
                 ),
                 evidence_note:
-                    "Official API docs confirm OpenAI/Anthropic-compatible endpoints and API-key authentication. Balance endpoint and account normalization require authorized smoke."
+                    "Official balance documentation describes available, granted, and topped-up balances by currency. An authorized Windows connection and read-only refresh succeeded on 2026-12-01; broader platform and lifecycle validation remain pending."
                         .into(),
-                verified_at: None,
+                verified_at: Some("2026-12-01".into()),
             },
             codex: ProviderEvidence {
                 status: ProviderEvidenceStatus::Planned,
@@ -230,12 +303,12 @@ impl ProviderEvidenceCatalog {
                 verified_at: None,
             },
             openrouter: ProviderEvidence {
-                status: ProviderEvidenceStatus::Planned,
+                status: ProviderEvidenceStatus::Experimental,
                 source_url: Some(
                     "https://openrouter.ai/docs/api_reference/limits.md".into(),
                 ),
                 evidence_note:
-                    "Official limits docs expose GET /api/v1/key fields for key limits, remaining credits, budgets, usage, and reset intervals. Authorized response schema and live smoke remain pending."
+                    "Official limits docs expose GET /api/v1/key fields for key limits, remaining credits, budgets, usage, and reset intervals. The read-only adapter is experimental; authorized live smoke remains pending."
                         .into(),
                 verified_at: None,
             },
@@ -344,144 +417,9 @@ pub fn normalize_kimi_open_platform_balance(
     })
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DeepSeekBalance {
-    pub is_balance_enough: bool,
-    pub is_granted: bool,
-    pub currency: String,
-    pub total_balance: String,
-    pub granted_balance: String,
-    pub topped_up_balance: String,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct OpenRouterKeyUsage {
-    pub limit: Option<f64>,
-    pub limit_remaining: Option<f64>,
-    pub usage: f64,
-    pub usage_daily: f64,
-    pub usage_weekly: f64,
-    pub usage_monthly: f64,
-    pub byok_usage: f64,
-    pub is_free_tier: bool,
-    pub limit_reset: Option<String>,
-}
-
-pub fn normalize_deepseek_balance(payload: &Value) -> Result<DeepSeekBalance, PublicError> {
-    let invalid = || PublicError {
-        code: "invalid_provider_fixture".into(),
-        message: "DeepSeek balance response is invalid".into(),
-    };
-    let is_balance_enough = payload
-        .get("is_balance_enough")
-        .and_then(Value::as_bool)
-        .ok_or_else(invalid)?;
-    let is_granted = payload
-        .get("is_granted")
-        .and_then(Value::as_bool)
-        .ok_or_else(invalid)?;
-    let currency = payload
-        .get("balance_infos")
-        .and_then(Value::as_array)
-        .and_then(|infos| infos.first())
-        .and_then(|info| info.get("currency"))
-        .and_then(Value::as_str)
-        .ok_or_else(invalid)?
-        .to_string();
-    let first = payload
-        .get("balance_infos")
-        .and_then(Value::as_array)
-        .and_then(|infos| infos.first())
-        .ok_or_else(invalid)?;
-    let total = first
-        .get("total_balance")
-        .and_then(Value::as_str)
-        .ok_or_else(invalid)?;
-    let granted = first
-        .get("granted_balance")
-        .and_then(Value::as_str)
-        .ok_or_else(invalid)?;
-    let topped_up = first
-        .get("topped_up_balance")
-        .and_then(Value::as_str)
-        .ok_or_else(invalid)?;
-    for amount in [total, granted, topped_up] {
-        let value = amount.parse::<f64>().map_err(|_| invalid())?;
-        if !value.is_finite() || value < 0.0 {
-            return Err(invalid());
-        }
-    }
-    Ok(DeepSeekBalance {
-        is_balance_enough,
-        is_granted,
-        currency,
-        total_balance: total.to_string(),
-        granted_balance: granted.to_string(),
-        topped_up_balance: topped_up.to_string(),
-    })
-}
-
-pub fn normalize_openrouter_key_usage(payload: &Value) -> Result<OpenRouterKeyUsage, PublicError> {
-    let invalid = || PublicError {
-        code: "invalid_provider_fixture".into(),
-        message: "OpenRouter key usage response is invalid".into(),
-    };
-    let data = payload.get("data").ok_or_else(invalid)?;
-    let limit = data.get("limit").and_then(Value::as_f64);
-    let limit_remaining = data.get("limit_remaining").and_then(Value::as_f64);
-    let usage = data
-        .get("usage")
-        .and_then(Value::as_f64)
-        .ok_or_else(invalid)?;
-    let usage_daily = data
-        .get("usage_daily")
-        .and_then(Value::as_f64)
-        .unwrap_or(0.0);
-    let usage_weekly = data
-        .get("usage_weekly")
-        .and_then(Value::as_f64)
-        .unwrap_or(0.0);
-    let usage_monthly = data
-        .get("usage_monthly")
-        .and_then(Value::as_f64)
-        .unwrap_or(0.0);
-    let byok_usage = data
-        .get("byok_usage")
-        .and_then(Value::as_f64)
-        .unwrap_or(0.0);
-    let is_free_tier = data
-        .get("is_free_tier")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    let limit_reset = data
-        .get("limit_reset")
-        .and_then(Value::as_str)
-        .map(str::to_string);
-    for amount in [usage, usage_daily, usage_weekly, usage_monthly, byok_usage] {
-        if !amount.is_finite() || amount < 0.0 {
-            return Err(invalid());
-        }
-    }
-    for amount in [limit, limit_remaining].into_iter().flatten() {
-        if !amount.is_finite() || amount < 0.0 {
-            return Err(invalid());
-        }
-    }
-    Ok(OpenRouterKeyUsage {
-        limit,
-        limit_remaining,
-        usage,
-        usage_daily,
-        usage_weekly,
-        usage_monthly,
-        byok_usage,
-        is_free_tier,
-        limit_reset,
-    })
-}
-
 pub struct ProviderRegistry {
     providers: HashMap<String, Arc<dyn QuotaProvider>>,
+    credentialed: HashMap<String, Arc<dyn CredentialedQuotaProvider>>,
 }
 
 impl ProviderRegistry {
@@ -492,7 +430,22 @@ impl ProviderRegistry {
             provider.metadata().id.clone(),
             provider as Arc<dyn QuotaProvider>,
         );
-        Self { providers }
+        Self {
+            providers,
+            credentialed: HashMap::new(),
+        }
+    }
+
+    pub fn with_credentialed(
+        providers: impl IntoIterator<Item = Arc<dyn CredentialedQuotaProvider>>,
+    ) -> Self {
+        let mut registry = Self::demo();
+        for provider in providers {
+            registry
+                .credentialed
+                .insert(provider.metadata().id.clone(), provider);
+        }
+        registry
     }
 
     pub fn summaries(&self) -> Vec<ProviderSummary> {
@@ -507,17 +460,35 @@ impl ProviderRegistry {
                     name: metadata.name,
                     description: metadata.description,
                     quota_read: capabilities.quota_read,
+                    balance_read: capabilities.balance_read,
                     demo: metadata.demo,
                     evidence: metadata.evidence,
                 }
             })
             .collect::<Vec<_>>();
+        summaries.extend(self.credentialed.values().map(|provider| {
+            let metadata = provider.metadata();
+            let capabilities = provider.capabilities();
+            ProviderSummary {
+                id: metadata.id,
+                name: metadata.name,
+                description: metadata.description,
+                quota_read: capabilities.quota_read,
+                balance_read: capabilities.balance_read,
+                demo: metadata.demo,
+                evidence: metadata.evidence,
+            }
+        }));
         summaries.sort_by(|left, right| left.id.cmp(&right.id));
         summaries
     }
 
     pub fn get(&self, id: &str) -> Option<Arc<dyn QuotaProvider>> {
         self.providers.get(id).cloned()
+    }
+
+    pub fn get_credentialed(&self, id: &str) -> Option<Arc<dyn CredentialedQuotaProvider>> {
+        self.credentialed.get(id).cloned()
     }
 
     pub fn fetch_demo_overview(&self) -> Result<Overview, PublicError> {
@@ -607,25 +578,34 @@ mod tests {
         ))
         .unwrap();
         let balance = normalize_deepseek_balance(&payload).unwrap();
-        assert!(balance.is_balance_enough);
-        assert!(balance.is_granted);
-        assert_eq!(balance.currency, "CNY");
-        assert_eq!(balance.total_balance, "49.5889");
-        assert_eq!(balance.granted_balance, "46.5889");
-        assert_eq!(balance.topped_up_balance, "3.0000");
+        assert!(balance.is_available);
+        assert_eq!(balance.balance_infos[0].currency, "CNY");
+        assert_eq!(
+            balance.balance_infos[0].total_balance.as_deref(),
+            Some("49.5889")
+        );
+        assert_eq!(
+            balance.balance_infos[0].granted_balance.as_deref(),
+            Some("46.5889")
+        );
+        assert_eq!(
+            balance.balance_infos[0].topped_up_balance.as_deref(),
+            Some("3.0000")
+        );
     }
 
     #[test]
-    fn deepseek_evidence_remains_planned_until_authorized_smoke() {
+    fn deepseek_evidence_records_limited_windows_validation() {
         let catalog = ProviderEvidenceCatalog::new();
         let evidence = catalog.deepseek();
-        assert_eq!(evidence.status, ProviderEvidenceStatus::Planned);
+        assert_eq!(evidence.status, ProviderEvidenceStatus::Experimental);
         assert!(evidence
             .source_url
             .as_deref()
             .unwrap()
             .contains("api-docs.deepseek.com"));
-        assert!(evidence.evidence_note.contains("authorized smoke"));
+        assert!(evidence.evidence_note.contains("authorized Windows"));
+        assert_eq!(evidence.verified_at.as_deref(), Some("2026-12-01"));
     }
 
     #[test]
@@ -653,7 +633,7 @@ mod tests {
     fn openrouter_evidence_distinguishes_key_limits_usage_and_reset() {
         let catalog = ProviderEvidenceCatalog::new();
         let evidence = catalog.openrouter();
-        assert_eq!(evidence.status, ProviderEvidenceStatus::Planned);
+        assert_eq!(evidence.status, ProviderEvidenceStatus::Experimental);
         assert!(evidence
             .source_url
             .as_deref()
@@ -665,13 +645,13 @@ mod tests {
         ))
         .unwrap();
         let usage = normalize_openrouter_key_usage(&payload).unwrap();
-        assert_eq!(usage.limit, Some(500.0));
-        assert_eq!(usage.limit_remaining, Some(406.543434502));
+        assert_eq!(usage.limit.as_deref(), Some("500"));
+        assert_eq!(usage.limit_remaining.as_deref(), Some("406.543434502"));
         assert_eq!(usage.limit_reset.as_deref(), Some("weekly"));
-        assert_eq!(usage.usage, 420.006262049);
-        assert_eq!(usage.usage_weekly, 93.456565498);
-        assert_eq!(usage.usage_monthly, 420.006262049);
-        assert!(!usage.is_free_tier);
+        assert_eq!(usage.usage, "420.006262049");
+        assert_eq!(usage.usage_weekly.as_deref(), Some("93.456565498"));
+        assert_eq!(usage.usage_monthly.as_deref(), Some("420.006262049"));
+        assert_eq!(usage.is_free_tier, Some(false));
     }
 
     #[test]
@@ -696,6 +676,7 @@ mod tests {
         assert_eq!(summaries[0].id, "demo");
         assert!(summaries[0].demo);
         assert!(summaries[0].quota_read);
+        assert!(summaries[0].balance_read);
         assert!(registry.get("unknown").is_none());
     }
 
@@ -717,7 +698,7 @@ mod tests {
         assert!(first.windows[0].next_recovery_at.is_some());
         let last = &overview.accounts[2].snapshot;
         assert!(last.windows[0].remaining_percent.is_none());
-        assert_eq!(last.balances[0].amount, "24.50");
+        assert_eq!(last.balances[0].amount.as_deref(), Some("24.50"));
         assert_eq!(last.balances[0].currency, "USD");
     }
 }

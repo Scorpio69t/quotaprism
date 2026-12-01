@@ -1,6 +1,6 @@
 # 系统架构与接口契约
 
-> 实现状态：M0 离线 Demo、托盘和面板已实现；M1 已新增 SQLite 仓储、密钥端口、账户应用服务、静态 Provider registry、同步刷新调度核心、进程内缓存/状态事件和 HTTPS 共用安全层。M2 已建立证据驱动状态、脱敏 Kimi/DeepSeek/OpenRouter usage fixture，以及 MiniMax M/Token Plan、Z.AI GLM Coding Plan、Codex、Claude、SiliconFlow 和已验证的 Kimi Code CLI evidence；完整认证、精确刷新、持久化 refresh state 和真实 Provider 适配仍为后续设计；详见 [ADR-0002](adr/0002-m0-demo-contract.md)、[ADR-0003](adr/0003-m1-sqlite-storage.md)、[ADR-0004](adr/0004-m1-secret-store.md)、[ADR-0005](adr/0005-m1-account-service.md)、[ADR-0006](adr/0006-m1-refresh-scheduler.md)、[ADR-0007](adr/0007-m1-cache-state-events.md)、[ADR-0008](adr/0008-m1-http-security.md)、[ADR-0009](adr/0009-m2-kimi-evidence.md)、[ADR-0010](adr/0010-m2-minimax-evidence.md)、[ADR-0011](adr/0011-m2-glm-evidence.md)、[ADR-0012](adr/0012-m2-deepseek-evidence.md)、[ADR-0013](adr/0013-m2-codex-evidence.md)、[ADR-0014](adr/0014-m2-kimi-authorized-smoke.md)、[ADR-0015](adr/0015-m2-claude-evidence.md)、[ADR-0016](adr/0016-m2-openrouter-evidence.md) 与 [ADR-0017](adr/0017-m2-siliconflow-evidence.md)。
+> 实现状态：M0 Demo、托盘和面板，以及 M1 SQLite、凭据端口、账户服务、进程内缓存/状态事件和 HTTPS 安全层已实现。M2 新增实验性 DeepSeek 余额及 OpenRouter 只读连接、手动刷新和移除；DeepSeek 已通过 Windows 真实授权连接及刷新，OpenRouter 真实授权和 macOS 运行时尚未验证。调度器核心尚未接入真实刷新，逐账户 stale 与持久化 refresh state 仍为目标。设计决定见 [ADR-0002](adr/0002-m0-demo-contract.md) 至 [ADR-0020](adr/0020-m2-deepseek-read-only.md)。
 
 ## 技术选型
 Rust stable + Cargo Workspace；Tauri 2 + React + TypeScript + Vite + pnpm；Tailwind + shadcn/ui（按需组件）+ Lucide；Zustand 用于 UI 状态，服务端状态采用简单查询缓存或 TanStack Query（M0 实测决定）；Tokio、Reqwest、Serde、rusqlite、keyring、tracing、thiserror、uuid、chrono 或 time（二选一）。版本在 M0 依据兼容性锁定，禁止追逐无理由升级。图表优先轻量 SVG/Recharts，未实现历史前不引入大图表库。
@@ -15,17 +15,18 @@ flowchart TB
  W --> IPC
  IPC --> APP[Application services]
  APP --> CORE[Domain: account, quota, capabilities, events]
- APP --> SCHED[Refresh scheduler]
- SCHED --> AD[Provider registry + quota adapters]
+ APP -. planned .-> SCHED[Refresh scheduler]
+ APP --> AD[Provider registry + quota adapters]
+ SCHED -. planned .-> AD
  AD --> UP[Approved provider quota endpoints / official local data]
  APP --> DB[(SQLite)]
- AD --> SEC[Credential store port]
+ APP --> SEC[Credential store port]
  SEC --> OS[OS keychain]
  APP -. future read interface .-> SW[Switch / Gateway / Router]
  SW -. future .-> AG[Harness integration]
 ```
 
-实线当前，虚线未来；依赖方向为 UI/基础设施指向稳定领域契约，Core 不依赖桌面或数据库。MVP 运行在单个桌面进程，后台 Tokio 任务；暂不创建常驻独立服务。
+实线当前，虚线尚未接入；依赖方向为 UI/基础设施指向稳定领域契约，Core 不依赖桌面或数据库。应用运行在单个桌面进程，连接、刷新、删除和总览读取使用 Tauri 阻塞工作线程；暂不创建独立服务或自动刷新任务。
 
 ## 仓库布局（拟议，按里程碑创建）
 ```text
@@ -48,11 +49,13 @@ scripts/                  开发辅助
 - Capability：`quota_read`、`balance_read`、`usage_history_read`、`inference`（未来，默认 denied）、`config_switch`（未来）。每项记录 support/evidence/auth method、允许的协议及限制。读取权限与推理权限独立。
 - QuotaSnapshot：account_id、observed_at、source_kind、freshness、windows[]、balances[]、warnings[]、schema_version。source_kind = official_api / official_cli / authorized_experimental / estimated / demo。失败信息单独存储，不能覆盖最后一次成功快照。
 - QuotaWindow：window_id（稳定）、pool_id（可选共享池）、label、scope（account/model/tool）、unit、period、used/limit/remaining、reported_remaining_percent、reset_at、next_recovery_at、observed_at、precision；值均可空。时间 UTC。Period = rolling(seconds) / fixed / billing / lifetime / unknown。Unit = token / request / credit / percent / currency(ISO code) / custom。共享 pool 不重复累计。
-- Balance：decimal amount、currency、scope、observed_at、source。货币和 Credits 独立；整数计数用 u64 或明确 decimal，避免 f64 精度损失；比例可用有界浮点或定点值，检查 0..100。
+- Balance：当前 DTO 为可空 decimal string amount、currency 和可空 kind（total/granted/topped_up）；缺失金额不可当成零。快照可选 `balanceSufficient` 表示厂商报告的 API 余额是否足够。旧快照缺失新字段按未知读取。目标还包括 scope、observed_at、source。货币和 Credits 独立；整数计数用 u64 或明确 decimal，避免 f64 精度损失；比例可用有界浮点或定点值，检查 0..100。
 - RefreshState：last_attempt_at、last_success_at、reason、retry_after、in_flight。ErrorKind：auth / permission / rate_limit / network / timeout / schema / unsupported / storage / cancelled / unknown。
 - Future: ModelDeployment、InferenceCapability、ClientProfile、RoutePolicy、UsageEvent、Reservation（见 EVOLUTION）。仅文档预留，不实现。
 
-## 适配器接口（示意，待 M0 编译）
+## 适配器接口
+
+当前 Demo 使用同步 `QuotaProvider::fetch_overview`，DeepSeek 与 OpenRouter 使用独立的同步 `CredentialedQuotaProvider::fetch_quota(&SecretValue)`。静态 registry 分别管理两类适配器；`quota_read` 与 `balance_read` 独立，DeepSeek 不声明配额窗口能力。应用服务在凭据库取得短期密钥后调用后者；超时和固定目的地由共享 HTTP 层控制。以下异步接口仅为后续目标，尚未实现：
 ```rust
 #[async_trait::async_trait]
 pub trait QuotaProvider: Send + Sync {
@@ -62,7 +65,7 @@ pub trait QuotaProvider: Send + Sync {
     async fn fetch_quota(&self, account: &AccountContext) -> Result<QuotaSnapshot, ProviderError>;
 }
 ```
-AccountContext 提供短生命周期 secret accessor、受限 HTTP client、取消信号、时钟；不把原始凭据传到 UI。Provider registry 静态注册；网络策略、刷新策略和序列化错误由公共组件承担。未来 `InferenceProvider` 独立于 `QuotaProvider`，禁止通过扩展一个巨型 trait 耦合。
+目标 AccountContext 提供短生命周期 secret accessor、受限 HTTP client、取消信号和时钟；不把已存凭据读回 UI。未来 `InferenceProvider` 独立于 `QuotaProvider`，禁止通过扩展一个巨型 trait 耦合。
 
 ## 数据库存储
 SQLite 单库，开启 foreign_keys，WAL 在目标平台验证；单写入队列/阻塞线程，禁止阻塞 Tokio runtime。迁移事务化，备份不含 keychain secret。
@@ -76,10 +79,10 @@ SQLite 单库，开启 foreign_keys，WAL 在目标平台验证；单写入队�
 | notification_state | account_id, window_id, cycle_fingerprint, threshold, last_sent; 唯一组合 |
 | subscriptions（P1） | id, account_id, price_decimal, currency, renewal_at, billing_interval |
 
-最近快照与历史可共用表；v0.1 仅保留最近成功数据（或受限历史），v0.2 默认 90 天并可清除。Demo 使用内存隔离。账户删除事务处理快照和通知；凭据删除跨系统库不能原子化，使用可恢复操作记录与重试，避免丢失引用。禁止存原始 HTTP 响应。
+当前 SQLite 保存账户及最近成功规范化快照，包括 Demo；不保存原始 HTTP 响应或密钥。新账户和首个快照事务写入；刷新只更新仍存在的账户，避免删除竞争后重建。凭据删除与 SQLite 删除不能原子化，可恢复操作记录和重试尚未实现。上述其他表及 v0.2 历史策略是目标，不代表均已创建。
 
 ## IPC 设计
-所有命令返回 `Result<T, PublicError>`（稳定 code、message_key、retry_after、可选脱敏 detail）。建议：
+当前 IPC 使用 `PublicError { code, message }` 和生成的 DTO；`connect_deepseek(alias, api_key)` 与 `connect_openrouter(alias, api_key)` 仅用于新密钥提交，不提供已保存密钥读取。连接、删除及手动刷新通过账户/刷新事件通知窗口；刷新状态带进程内递增 revision。以下为建议契约，未列为已实现的命令和扩展错误字段仍是目标：
 | Command | 入参 | 出参 |
 |---|---|---|
 | list_providers | none | ProviderSummary[] |
@@ -117,7 +120,7 @@ sequenceDiagram
   S-->>U: stale cached data + reason
  end
 ```
-调度采用 semaphore + per-account singleflight，睡眠恢复触发受限刷新；401 暂停直到认证更新，429 尊重 Retry-After，5xx/网络指数退避，schema 错误标记不兼容。取消信号贯穿请求。通知只由持久化后的可靠快照驱动。日志 trace_id 不含账号名或 key。
+当前手动刷新串行处理账户，并以进程级 singleflight 防止重复刷新；某账户失败不会阻止后续账户，旧快照保留并显示总览级 stale/错误。以上时序中的 scheduler 集成、逐账户状态、睡眠恢复、Retry-After、自动退避、取消和真实通知仍未接入。日志不得包含 key 或原始响应。
 
 ## 可演进性
 提供稳定只读 `QuotaReader` / `AccountCatalog`，将来源与授权能力纳入领域；未来路由复用它们，而不是读取 UI 或 SQL 私有表。未来 daemon 是否拆分、进程 IPC、插件 ABI 在阶段门重新评估。详见 EVOLUTION。

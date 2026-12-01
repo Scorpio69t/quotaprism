@@ -16,6 +16,7 @@
 | [LiteLLM router](https://docs.litellm.ai/docs/router/learn/concepts) | 模型组、候选选择、回退 |
 | [LiteLLM reliability](https://docs.litellm.ai/docs/router/learn/reliability) | 有界重试、冷却 |
 | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) | 插件化 Agent Harness |
+| [DeepSeek 用户余额 API](https://api-docs.deepseek.com/api/get-user-balance/) | 官方只读余额字段与币种 |
 | [DeepSeek Harness core](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/core/README.md) | Agent contract、事件、工具注册 |
 | [DASH](https://github.com/songqikong/dash) | DeepSeek Harness 的 TUI 插件 |
 | [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) | 真实系统依赖 |

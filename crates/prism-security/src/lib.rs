@@ -63,6 +63,8 @@ pub enum SecretError {
     NotFound,
     #[error("OS credential store error")]
     OsStore,
+    #[error("OS credential store is unsupported on this platform")]
+    UnsupportedPlatform,
 }
 
 pub trait SecretStore: Send + Sync {
@@ -125,6 +127,9 @@ impl KeyringSecretStore {
         if service.is_empty() || service.len() > 128 {
             return Err(SecretError::InvalidReference);
         }
+        if !cfg!(any(target_os = "windows", target_os = "macos")) {
+            return Err(SecretError::UnsupportedPlatform);
+        }
         Ok(Self { service })
     }
 
@@ -178,9 +183,19 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
     fn os_secret_store_backend_can_be_constructed() {
         assert!(KeyringSecretStore::new("QuotaPrism.test").is_ok());
         assert!(KeyringSecretStore::new("").is_err());
+    }
+
+    #[test]
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    fn unsupported_platform_does_not_fall_back_to_mock() {
+        assert!(matches!(
+            KeyringSecretStore::new("QuotaPrism.test"),
+            Err(SecretError::UnsupportedPlatform)
+        ));
     }
 
     #[test]
@@ -210,5 +225,57 @@ mod tests {
         let store = MockSecretStore::new();
         let reference = SecretRef::new("account:missing").unwrap();
         assert!(matches!(store.get(&reference), Err(SecretError::NotFound)));
+    }
+
+    #[test]
+    #[ignore = "writes a temporary non-secret entry to the current user's OS credential store"]
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    fn native_store_roundtrip_reopens_updates_and_deletes() {
+        struct Cleanup<'a> {
+            store: &'a KeyringSecretStore,
+            reference: &'a SecretRef,
+        }
+        impl Drop for Cleanup<'_> {
+            fn drop(&mut self) {
+                if let Err(error) = self.store.delete(self.reference) {
+                    if !matches!(error, SecretError::NotFound) {
+                        eprintln!("Failed to clean up temporary test credential: {error}");
+                    }
+                }
+            }
+        }
+
+        let store = KeyringSecretStore::new("QuotaPrism.test").unwrap();
+        let reference = SecretRef::new(format!("smoke:{}", uuid::Uuid::new_v4())).unwrap();
+        let _cleanup = Cleanup {
+            store: &store,
+            reference: &reference,
+        };
+        store
+            .set(
+                &reference,
+                &SecretValue::new("synthetic-value-one").unwrap(),
+            )
+            .unwrap();
+        let reopened = KeyringSecretStore::new("QuotaPrism.test").unwrap();
+        assert_eq!(
+            reopened.get(&reference).unwrap().expose(),
+            "synthetic-value-one"
+        );
+        reopened
+            .set(
+                &reference,
+                &SecretValue::new("synthetic-value-two").unwrap(),
+            )
+            .unwrap();
+        assert_eq!(
+            store.get(&reference).unwrap().expose(),
+            "synthetic-value-two"
+        );
+        store.delete(&reference).unwrap();
+        assert!(matches!(
+            reopened.get(&reference),
+            Err(SecretError::NotFound)
+        ));
     }
 }

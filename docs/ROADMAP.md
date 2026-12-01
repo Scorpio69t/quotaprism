@@ -18,8 +18,10 @@
 - [ ] M0 QP-003 托盘垂直切片（Windows 基础交互已验证；macOS 和平台边界待验）
 - [ ] M0 QP-004 UI polish（Demo 视图切换、排序、详情、语言、主题和空态已实现；完整状态及无障碍/DPI 验收待完成）
 - [x] M0 QP-005 CI（Windows/macOS 矩阵首轮构建通过）
-- [ ] M1 核心稳定性（QP-010–014 已实现；QP-015 HTTP 安全切片进行中）（QP-010/011/012/013 已实现；QP-014 缓存与状态切片进行中）
-- [ ] M2 真实 Provider 与发布（Kimi Code 已通过 CLI smoke；MiniMax/GLM/DeepSeek/Codex/Claude/OpenRouter/SiliconFlow evidence 切片进行中）
+- [ ] M1 核心稳定性（SQLite、凭据、手动刷新、缓存和 HTTP 安全基础已实现；自动调度、逐账户 stale、通知及跨平台验收待完成）
+- [ ] M2 真实 Provider 与发布（Kimi Code 通过有限 CLI smoke；DeepSeek 的 Windows 真实授权连接及刷新通过；OpenRouter 真实授权待验证；适配器仍为 Experimental）
+
+下一步：完善逐账户 stale、调度与失败恢复；DeepSeek 的真实删除和 macOS 待验，OpenRouter 授权也待验证。再依据官方证据推进下一家 Provider。未达到三家已验证适配、双平台和发布安全门槛前，不发布 v0.1.0。
 
 ## 决策纪律
 每阶段可独立交付；未来方向不是承诺。Linux、VS Code/tmux 集成、只读 MCP、自托管同步、声明式 Provider 插件按真实需求排序。任何网关或 Agent 工作不得挤占 MVP。长期任务详见 EVOLUTION；细粒度编号详见 IMPLEMENTATION。
