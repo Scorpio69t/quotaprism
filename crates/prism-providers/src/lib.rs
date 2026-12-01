@@ -139,6 +139,7 @@ pub struct ProviderEvidenceCatalog {
     glm: ProviderEvidence,
     deepseek: ProviderEvidence,
     codex: ProviderEvidence,
+    claude: ProviderEvidence,
 }
 
 impl ProviderEvidenceCatalog {
@@ -216,6 +217,16 @@ impl ProviderEvidenceCatalog {
                         .into(),
                 verified_at: None,
             },
+            claude: ProviderEvidence {
+                status: ProviderEvidenceStatus::Planned,
+                source_url: Some(
+                    "https://support.claude.com/en/articles/11145838-use-claude-code-with-your-pro-max-or-ultra-plan".into(),
+                ),
+                evidence_note:
+                    "Official Claude docs confirm Pro/Max/Ultra subscription access to Claude Code and shared usage across Claude and Claude Code; API/Console usage is billed separately. Live remaining/reset data require authorized account verification."
+                        .into(),
+                verified_at: None,
+            },
         }
     }
 
@@ -241,6 +252,10 @@ impl ProviderEvidenceCatalog {
 
     pub fn codex(&self) -> &ProviderEvidence {
         &self.codex
+    }
+
+    pub fn claude(&self) -> &ProviderEvidence {
+        &self.claude
     }
 }
 
@@ -519,6 +534,17 @@ mod tests {
         assert!(evidence.source_url.as_deref().unwrap().contains("chatgpt"));
         assert!(evidence.evidence_note.contains("API-key billing"));
         assert!(evidence.evidence_note.contains("authorized smoke"));
+    }
+
+    #[test]
+    fn claude_evidence_separates_subscription_from_console_api_billing() {
+        let catalog = ProviderEvidenceCatalog::new();
+        let evidence = catalog.claude();
+        assert_eq!(evidence.status, ProviderEvidenceStatus::Planned);
+        assert!(evidence.source_url.as_deref().unwrap().contains("11145838"));
+        assert!(evidence.evidence_note.contains("shared usage"));
+        assert!(evidence.evidence_note.contains("API"));
+        assert!(evidence.evidence_note.contains("authorized account"));
     }
 
     #[test]
