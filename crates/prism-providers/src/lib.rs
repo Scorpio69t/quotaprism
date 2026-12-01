@@ -138,6 +138,7 @@ pub struct ProviderEvidenceCatalog {
     minimax: ProviderEvidence,
     glm: ProviderEvidence,
     deepseek: ProviderEvidence,
+    codex: ProviderEvidence,
 }
 
 impl ProviderEvidenceCatalog {
@@ -205,6 +206,16 @@ impl ProviderEvidenceCatalog {
                         .into(),
                 verified_at: None,
             },
+            codex: ProviderEvidence {
+                status: ProviderEvidenceStatus::Planned,
+                source_url: Some(
+                    "https://learn.chatgpt.com/docs/pricing".into(),
+                ),
+                evidence_note:
+                    "Official Codex pricing docs confirm ChatGPT-plan allowance, optional credits/PAYG, and separate API-key billing. Dynamic model/task usage and dashboard reset data require authorized smoke."
+                        .into(),
+                verified_at: None,
+            },
         }
     }
 
@@ -226,6 +237,10 @@ impl ProviderEvidenceCatalog {
 
     pub fn deepseek(&self) -> &ProviderEvidence {
         &self.deepseek
+    }
+
+    pub fn codex(&self) -> &ProviderEvidence {
+        &self.codex
     }
 }
 
@@ -493,6 +508,16 @@ mod tests {
             .as_deref()
             .unwrap()
             .contains("api-docs.deepseek.com"));
+        assert!(evidence.evidence_note.contains("authorized smoke"));
+    }
+
+    #[test]
+    fn codex_evidence_separates_plan_allowance_from_api_key_billing() {
+        let catalog = ProviderEvidenceCatalog::new();
+        let evidence = catalog.codex();
+        assert_eq!(evidence.status, ProviderEvidenceStatus::Planned);
+        assert!(evidence.source_url.as_deref().unwrap().contains("chatgpt"));
+        assert!(evidence.evidence_note.contains("API-key billing"));
         assert!(evidence.evidence_note.contains("authorized smoke"));
     }
 
