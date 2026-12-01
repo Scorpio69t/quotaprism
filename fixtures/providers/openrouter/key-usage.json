@@ -1,0 +1,18 @@
+{
+  "data": {
+    "label": "<OPENROUTER_API_KEY>...6ed",
+    "limit": 500,
+    "limit_reset": "weekly",
+    "limit_remaining": 406.543434502,
+    "include_byok_in_limit": false,
+    "usage": 420.006262049,
+    "usage_daily": 93.456565498,
+    "usage_weekly": 93.456565498,
+    "usage_monthly": 420.006262049,
+    "byok_usage": 0,
+    "byok_usage_daily": 0,
+    "byok_usage_weekly": 0,
+    "byok_usage_monthly": 0,
+    "is_free_tier": false
+  }
+}

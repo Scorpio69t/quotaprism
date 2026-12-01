@@ -140,6 +140,7 @@ pub struct ProviderEvidenceCatalog {
     deepseek: ProviderEvidence,
     codex: ProviderEvidence,
     claude: ProviderEvidence,
+    openrouter: ProviderEvidence,
 }
 
 impl ProviderEvidenceCatalog {
@@ -227,6 +228,16 @@ impl ProviderEvidenceCatalog {
                         .into(),
                 verified_at: None,
             },
+            openrouter: ProviderEvidence {
+                status: ProviderEvidenceStatus::Planned,
+                source_url: Some(
+                    "https://openrouter.ai/docs/api_reference/limits.md".into(),
+                ),
+                evidence_note:
+                    "Official limits docs expose GET /api/v1/key fields for key limits, remaining credits, budgets, usage, and reset intervals. Authorized response schema and live smoke remain pending."
+                        .into(),
+                verified_at: None,
+            },
         }
     }
 
@@ -256,6 +267,10 @@ impl ProviderEvidenceCatalog {
 
     pub fn claude(&self) -> &ProviderEvidence {
         &self.claude
+    }
+
+    pub fn openrouter(&self) -> &ProviderEvidence {
+        &self.openrouter
     }
 }
 
@@ -324,6 +339,19 @@ pub struct DeepSeekBalance {
     pub topped_up_balance: String,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct OpenRouterKeyUsage {
+    pub limit: Option<f64>,
+    pub limit_remaining: Option<f64>,
+    pub usage: f64,
+    pub usage_daily: f64,
+    pub usage_weekly: f64,
+    pub usage_monthly: f64,
+    pub byok_usage: f64,
+    pub is_free_tier: bool,
+    pub limit_reset: Option<String>,
+}
+
 pub fn normalize_deepseek_balance(payload: &Value) -> Result<DeepSeekBalance, PublicError> {
     let invalid = || PublicError {
         code: "invalid_provider_fixture".into(),
@@ -375,6 +403,65 @@ pub fn normalize_deepseek_balance(payload: &Value) -> Result<DeepSeekBalance, Pu
         total_balance: total.to_string(),
         granted_balance: granted.to_string(),
         topped_up_balance: topped_up.to_string(),
+    })
+}
+
+pub fn normalize_openrouter_key_usage(payload: &Value) -> Result<OpenRouterKeyUsage, PublicError> {
+    let invalid = || PublicError {
+        code: "invalid_provider_fixture".into(),
+        message: "OpenRouter key usage response is invalid".into(),
+    };
+    let data = payload.get("data").ok_or_else(invalid)?;
+    let limit = data.get("limit").and_then(Value::as_f64);
+    let limit_remaining = data.get("limit_remaining").and_then(Value::as_f64);
+    let usage = data
+        .get("usage")
+        .and_then(Value::as_f64)
+        .ok_or_else(invalid)?;
+    let usage_daily = data
+        .get("usage_daily")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    let usage_weekly = data
+        .get("usage_weekly")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    let usage_monthly = data
+        .get("usage_monthly")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    let byok_usage = data
+        .get("byok_usage")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    let is_free_tier = data
+        .get("is_free_tier")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let limit_reset = data
+        .get("limit_reset")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    for amount in [usage, usage_daily, usage_weekly, usage_monthly, byok_usage] {
+        if !amount.is_finite() || amount < 0.0 {
+            return Err(invalid());
+        }
+    }
+    for amount in [limit, limit_remaining].into_iter().flatten() {
+        if !amount.is_finite() || amount < 0.0 {
+            return Err(invalid());
+        }
+    }
+    Ok(OpenRouterKeyUsage {
+        limit,
+        limit_remaining,
+        usage,
+        usage_daily,
+        usage_weekly,
+        usage_monthly,
+        byok_usage,
+        is_free_tier,
+        limit_reset,
     })
 }
 
@@ -545,6 +632,31 @@ mod tests {
         assert!(evidence.evidence_note.contains("shared usage"));
         assert!(evidence.evidence_note.contains("API"));
         assert!(evidence.evidence_note.contains("authorized account"));
+    }
+
+    #[test]
+    fn openrouter_evidence_distinguishes_key_limits_usage_and_reset() {
+        let catalog = ProviderEvidenceCatalog::new();
+        let evidence = catalog.openrouter();
+        assert_eq!(evidence.status, ProviderEvidenceStatus::Planned);
+        assert!(evidence
+            .source_url
+            .as_deref()
+            .unwrap()
+            .contains("api_reference/limits"));
+
+        let payload: Value = serde_json::from_str(include_str!(
+            "../../../fixtures/providers/openrouter/key-usage.json"
+        ))
+        .unwrap();
+        let usage = normalize_openrouter_key_usage(&payload).unwrap();
+        assert_eq!(usage.limit, Some(500.0));
+        assert_eq!(usage.limit_remaining, Some(406.543434502));
+        assert_eq!(usage.limit_reset.as_deref(), Some("weekly"));
+        assert_eq!(usage.usage, 420.006262049);
+        assert_eq!(usage.usage_weekly, 93.456565498);
+        assert_eq!(usage.usage_monthly, 420.006262049);
+        assert!(!usage.is_free_tier);
     }
 
     #[test]
