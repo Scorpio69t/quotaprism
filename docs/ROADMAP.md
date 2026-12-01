@@ -19,7 +19,7 @@
 - [ ] M0 QP-004 UI polish（Demo 视图切换、排序、详情、语言、主题和空态已实现；完整状态及无障碍/DPI 验收待完成）
 - [x] M0 QP-005 CI（Windows/macOS 矩阵首轮构建通过）
 - [ ] M1 核心稳定性（QP-010–014 已实现；QP-015 HTTP 安全切片进行中）（QP-010/011/012/013 已实现；QP-014 缓存与状态切片进行中）
-- [ ] M2 真实 Provider 与发布（Kimi/MiniMax/GLM/DeepSeek/Codex evidence 切片进行中；0 个真实 Provider 已通过 authorized smoke）
+- [ ] M2 真实 Provider 与发布（Kimi Code 已通过 CLI smoke；MiniMax/GLM/DeepSeek/Codex evidence 切片进行中）
 
 ## 决策纪律
 每阶段可独立交付；未来方向不是承诺。Linux、VS Code/tmux 集成、只读 MCP、自托管同步、声明式 Provider 插件按真实需求排序。任何网关或 Agent 工作不得挤占 MVP。长期任务详见 EVOLUTION；细粒度编号详见 IMPLEMENTATION。

@@ -7,7 +7,7 @@
 |---|---|---|---|---|
 | Demo | 模拟窗口及余额 | 本地内存，无网络或凭据；名称和数值为虚构示例 | M0 | 实现（非真实 Provider） |
 | Kimi Open Platform | 账户余额（不表示推理配额） | 官方 `/v1/users/me/balance`，国内/海外 host 独立，需用户授权 API Key | P0 | Evidence only；未授权 smoke |
-| Kimi Code | 套餐窗口/剩余/恢复 | 官方会员文档确认共享月额度、5h 频率窗和加油包；稳定机器端点待验证 | P0 | Planned |
+| Kimi Code | 套餐窗口/剩余/恢复 | 官方会员文档 + 2026-12-01 本地 CLI smoke；已确认 7 天周额度触顶，具体剩余/重置待脱敏展示 | P0 | Verified（无精确剩余） |
 | MiniMax | M Plan/Token Plan 5h+weekly quota | 官方 M Plan usage/plan docs；`/v1/token_plan/remains` 待授权响应验证 | P0 | Evidence only；未 authorized smoke |
 | GLM Coding | Coding Plan 配额/支持工具/MCP | 官方 Coding Plan quickstart 与专用 endpoint；Key 类型待授权验证 | P0 | Evidence only；未 authorized smoke |
 | DeepSeek | API 余额（币种/现金/赠送余额） | 官方 `/user/balance` 文档方向待 page 固定；需授权 API Key smoke | P0 | Evidence only；未 authorized smoke |
@@ -24,6 +24,7 @@
 
 - Kimi Open Platform 在公开文档中提供 `/v1/users/me/balance`：返回 available、voucher 和 cash 余额及平台余额单位。国内站和国际站的 API Key 不可混用，响应是余额，不是剩余推理配额。
 - Kimi Code 会员文档确认登录设备和 API Key 共享订阅额度、新会员保留 5 小时滚动频率窗口、老会员仍可能保留周窗口、月/周额度和加油包。公开文档未提供可直接用于所有会员档位的稳定 quota JSON endpoint；因此状态保持 Planned。
+- 2026-12-01 已使用用户授权的旧 Kimi Token Plan/API Key 执行本地 Kimi CLI `kimi -p "/usage"` smoke；CLI 确认账户已达 7 天周额度上限。未记录或提交 Key、日志、账户名、精确剩余或重置时间。该验证只证明 Kimi Code Key 可调用、并确认触顶状态，不是精确配额数据。
 - MiniMax M Plan 官方文档确认共享 5 小时与 7 天窗口、图像/视频只受周窗口约束、M Plan Key 与标准 pay-as-you-go Key 不可互换；不生成猜测的 `/v1/token_plan/remains` 响应 fixture。
 - Z.AI 官方文档将个人 Coding Plan、团队 Coding Plan 与标准 API Key 分开管理；Coding Plan 支持 Anthropic、OpenAI Chat Completions 和 OpenAI Responses 专用 Base URL，并限制在官方支持工具内使用。配额状态与实时返回结构仍待 authorized smoke，保持 Planned。
 - DeepSeek 官方文档确认 OpenAI/Anthropic 兼容 API 与余额查询方向；余额是 currency + total/granted/topped_up 字段，不是推理配额百分比。当前保留脱敏 fixture 和 normalized 结构，待授权 `/user/balance` smoke 确认状态。
