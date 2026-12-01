@@ -166,14 +166,14 @@ impl ProviderEvidenceCatalog {
                 },
             },
             kimi_code: ProviderEvidence {
-                status: ProviderEvidenceStatus::Planned,
+                status: ProviderEvidenceStatus::Verified,
                 source_url: Some(
                     "https://www.kimi.com/code/docs/kimi-code/membership.html".into(),
                 ),
                 evidence_note:
-                    "Official membership quota documentation exists, but no stable machine-readable quota endpoint or authorized /usage evidence is confirmed."
+                    "Official membership docs and an authorized local Kimi CLI /usage smoke on 2026-12-01 confirmed that the account reached the weekly 7-day usage limit. Exact reset and remaining values were not recorded."
                         .into(),
-                verified_at: None,
+                verified_at: Some("2026-12-01".into()),
             },
             minimax: ProviderEvidence {
                 status: ProviderEvidenceStatus::Planned,
@@ -413,7 +413,6 @@ mod tests {
             catalog.kimi_open_platform().global.status,
             ProviderEvidenceStatus::Planned
         );
-        assert_eq!(catalog.kimi_code().status, ProviderEvidenceStatus::Planned);
         assert!(catalog
             .kimi_open_platform()
             .domestic
@@ -421,6 +420,11 @@ mod tests {
             .as_deref()
             .unwrap()
             .contains("api/balance"));
+        assert_eq!(catalog.kimi_code().status, ProviderEvidenceStatus::Verified);
+        assert_eq!(
+            catalog.kimi_code().verified_at.as_deref(),
+            Some("2026-12-01")
+        );
     }
 
     #[test]
