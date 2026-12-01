@@ -130,6 +130,11 @@ M1 门槛：Mock provider 与本地 fixture 能完成全部主要流程；失败
 - 新增 Z.AI GLM Coding Plan evidence：个人、团队和标准 API Key 分开管理，Coding Plan 使用专用 Anthropic/OpenAI endpoint。
 - 未进行真实授权调用，不生成配额百分比、模型窗口或 MCP 配额 fixture；未知配额保持 unverified。
 
+### DeepSeek evidence 切片（2026-11-30）
+
+- 新增 DeepSeek balance evidence 和脱敏 fixture：保留 is_balance_enough、is_granted、currency、total/granted/topped_up 余额。
+- 不推断配额窗口、used/remaining 或百分比；真实 `/user/balance` 返回结构仍需授权 smoke。
+
 ## M3：v0.2 历史与订阅
 QP-030 历史保留策略和聚合（不跨单位、不重复共享池）；QP-031 历史视图和周期利用率；QP-032 续费与手动价格；QP-033 预测（最少样本、异常重置处理、不确定性）；QP-034 脱敏导出；QP-035 只读 CLI（权限明确，不输出 secret）。每项先写数据契约与测试。v0.2 不依赖网关。
 
