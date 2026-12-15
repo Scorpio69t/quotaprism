@@ -32,20 +32,29 @@ Raycast 式快捷、Linear 式克制；不要做成传统管理后台。深色�
 ```
 上述仅为结构模拟；数值/窗口不代表实际厂商规则。
 
-## 设计 tokens（起始值，需无障碍校验）
-| Token | Dark | Light |
-|---|---|---|
-| bg | #0D1117 | #F7F8FA |
-| surface | #161C26 | #FFFFFF |
-| border | #2B3442 | #DCE1E8 |
-| text | #F1F5F9 | #172033 |
-| muted | #A3AFC0 | #526176 |
-| accent | #A78BFA | #6D28D9 |
-| success | #34D399 | #047857 |
-| warning | #FBBF24 | #92400E |
-| error | #FB7185 | #B91C1C |
+## 设计 tokens（design/prototype-v3 · Electron Blue，2026-12-15 定稿；仍需无障碍校验）
 
-spacing 4/8/12/16/24/32 px；radius 8/12/16 px；系统字体 + 等宽数字（tabular-nums）；正文 13–14px，主要数值 18–26px，辅助 11–12px（可缩放）。动效 120–180ms，尊重 reduced motion。避免色彩作为唯一状态信息。厂商 logo 优先文字缩写或经授权品牌素材。
+> 来源：`design/prototype-v3`（`DESIGN.md` + `css/app.css` 的 `:root` / `[data-theme]` token，数值逐字同步）；预览截图：`design/prototype-v3/preview/`。
+
+| 角色 | Dark（主视觉） | Light（配套） |
+|---|---|---|
+| 窗口背景 | `#050506` | `#f6f6f7` |
+| 卡片表面 / 次级 / 三级 | `#101113` / `#17181b` / `#1f2024` | `#ffffff` / `#f3f3f5` / `#e9e9ec` |
+| 分隔线 | `rgba(255,255,255,.07)`（强调 `.14`） | `rgba(0,0,0,.07)`（强调 `.14`） |
+| 文字 1 / 2 / 3 | `#f4f5f7` / `#a3a8b1` / `#6f757f` | `#15161a` / `#5c626b` / `#8a9099` |
+| 强调色（淡紫） | `#a78bfa`（文字 `#c4b5fd`，浅底 `rgba(167,139,250,.16)`，描边 `.42`） | `#8b5cf6`（文字 `#7c3aed`，浅底 `.13`，描边 `.40`） |
+| 焦点卡渐变（两主题共享） | `#2f8df5 → #2452e0 → #201463`；深层光 `rgba(36,82,224,.9)`、光晕 `rgba(129,140,248,.6)`、亮边 `rgba(178,188,255,.42)` | 同左 |
+| 语义色 | 绿 `#22c55e`（文字 `#4ade80`）/ 琥珀 `#f6c177`（文字 `#fcd38a`）/ 红 `#ff6b6b`（文字 `#ff8f8f`） | 绿 `#16a34a`（`#15803d`）/ 琥珀 `#d97706`（`#b45309`）/ 红 `#dc2626`（`#b91c1c`） |
+| 状态分布色（与状态胶囊同语义） | 绿 `#22c55e` / 琥珀 `#f6c177` / 灰 `#6b7280` | `#16a34a` / `#d97706` / `#9ca3af` |
+| 计量条 | 钢蓝渐变 `#5b8fd6 → #8fbdf5`；低额度 `#f6c177 → #ffe2a8` | `#3b6fc9 → #6fa0e6`；`#d97706 → #f0b24a` |
+| 主按钮 | 白底 `#fff` 黑字 `#0a0a0b` | 黑底 `#15161a` 白字 |
+| 圆角 | 窗口 28px；Hero 26px；卡片 20px；账户列表 24px；账户行 18px；控件 12px；胶囊 999px | 同左 |
+| 字体 | UI：Segoe UI Variable Text / PingFang SC；数字：Bahnschrift（回退 DIN Alternate、Segoe UI Variable Display）；等宽：Cascadia Code / JetBrains Mono。全部本地字体，无外链 | 同左 |
+| 字阶 | Hero 数字 64px/600（≤1240px 为 52px）；顶栏标题 30px；分区标题 22px；行数值 21px/600；正文 13px；辅助 11–12px；元数据等宽 10.5px | 同左 |
+| 阴影 | 卡片 `inset 0 1px 0 rgba(255,255,255,.04), 0 18px 40px -24px rgba(0,0,0,.8)`；Hero 另加 `0 30px 70px -30px var(--hero-glow)`（= `rgba(129,140,248,.6)`） | 卡片 `0 1px 2px rgba(0,0,0,.04), 0 12px 30px -18px rgba(20,30,50,.18)` |
+| 焦点环 | `:focus-visible` 2px `rgba(167,139,250,.6)`，offset 2px | 2px `rgba(139,92,246,.55)`，offset 2px |
+
+spacing 4/8/12/16/24/32 px；圆角与字阶见上表，所有数值 `tabular-nums`，时间/来源/币种用等宽字体，正文 13px、辅助 11–12px（可缩放）。动效 150–650ms、单一缓动族 `cubic-bezier(.16,1,.3,1)`，尊重 reduced motion。避免色彩作为唯一状态信息。厂商 logo 优先文字缩写或经授权品牌素材。
 
 ## 卡片与状态
 ProviderCard 只接收 DTO，不调用网络；QuotaMeter 根据真实分母/百分比显示，未知为 `—`。已用和剩余各自读取 DTO 对应字段，不从另一侧推断未知值。余额无百分比用金额与币种。
