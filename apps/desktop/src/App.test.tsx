@@ -28,6 +28,8 @@ vi.mock("./ipc", () => ({
     onAccountsChanged: vi.fn().mockResolvedValue(() => {}),
     connectOpenRouter: vi.fn(),
     connectDeepSeek: vi.fn(),
+    listAccounts: vi.fn(),
+    listProviders: vi.fn(),
     removeAccount: vi.fn(),
     refresh: vi.fn(),
     hidePanel: vi.fn(),
@@ -211,7 +213,9 @@ test("switches quota view without inventing used values, sorts known limits firs
   render(<App />);
   await screen.findByText("Working");
 
-  fireEvent.click(screen.getByRole("radio", { name: "Used" }));
+  // migrated in S3-hero-list: the quota-view control is now the hero's
+  // role=tablist segmented control (acceptance 3)
+  fireEvent.click(screen.getByRole("tab", { name: "Used" }));
   expect(
     screen.getByRole("progressbar", { name: "Main Used" }),
   ).toHaveAttribute("aria-valuenow", "32");
@@ -232,7 +236,11 @@ test("switches quota view without inventing used values, sorts known limits firs
   const cards = screen.getAllByRole("article");
   expect(within(cards[0]).getByText("Alert")).toBeInTheDocument();
   expect(within(cards[1]).getByText("Working")).toBeInTheDocument();
-  expect(within(cards[2]).getByText("Unknown")).toBeInTheDocument();
+  // the name is scoped to .row-id strong: the account is also named "Unknown"
+  // and its status pill (correctly) reads "Unknown" too
+  expect(
+    within(cards[2]).getByText("Unknown", { selector: ".row-id strong" }),
+  ).toBeInTheDocument();
   const expand = screen.getByRole("button", {
     name: "Show details for Working, B",
   });
@@ -353,7 +361,7 @@ test("reports IPC errors rather than inventing demo data", async () => {
   );
   expect(screen.getByText("Awaiting data")).toBeInTheDocument();
   expect(screen.queryByText("No low limits reported")).not.toBeInTheDocument();
-  expect(screen.queryByText("Simulated data")).not.toBeInTheDocument();
+  expect(screen.queryByText("Simulated")).not.toBeInTheDocument();
 });
 
 test("keeps the previous snapshot and reports a failed refresh", async () => {
@@ -441,18 +449,50 @@ const mixedOverview: Overview = {
 test("distinguishes official cached data from demo and does not invent a percentage", async () => {
   vi.mocked(ipc.getOverview).mockResolvedValue(mixedOverview);
   vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
+  // joins: provider id for the mark class, evidence tier for the source label
+  vi.mocked(ipc.listAccounts).mockResolvedValue([
+    {
+      accountId: "account-1",
+      providerId: "openrouter",
+      providerName: "OpenRouter",
+      alias: "Personal",
+      credentialRef: null,
+      enabled: true,
+      createdAt: "2026-01-01T00:00:00Z",
+    },
+  ]);
+  vi.mocked(ipc.listProviders).mockResolvedValue([
+    {
+      id: "openrouter",
+      name: "OpenRouter",
+      description: "",
+      quotaRead: true,
+      balanceRead: true,
+      demo: false,
+      evidence: {
+        status: "experimental",
+        sourceUrl: null,
+        evidenceNote: "",
+        verifiedAt: null,
+      },
+    },
+  ]);
   render(<App />);
 
   const realCard = (await screen.findByText("Personal")).closest("article");
   if (!realCard) throw new Error("OpenRouter card not found");
   expect(screen.getByText("INCLUDES DEMO")).toBeInTheDocument();
-  expect(within(realCard).getByText("Experimental")).toBeInTheDocument();
+  // migrated in S3-hero-list: source label is evidence-based ("Official API · Exp.");
+  // scoped to the row tag — the expanded details repeat the same label
   expect(
-    within(realCard).getByText("Saved data · official API"),
+    within(realCard).getByText("Official API · Exp.", { selector: ".src-tag" }),
   ).toBeInTheDocument();
+  // migrated: "Saved data · official API" → [source label][updated] segments
   expect(
-    within(realCard).queryByText("Simulated data"),
-  ).not.toBeInTheDocument();
+    within(realCard).getAllByText("Official API · Exp.").length,
+  ).toBeGreaterThanOrEqual(1);
+  expect(within(realCard).getByText(/^Updated /)).toBeInTheDocument();
+  expect(within(realCard).queryByText("Simulated")).not.toBeInTheDocument();
   expect(
     within(realCard).getByText(/Used: 0\.123456789 credits/),
   ).toBeInTheDocument();
@@ -1089,4 +1129,316 @@ test("locate reveals an account hidden by the search filter", async () => {
   ).toHaveFocus();
   expect(scrollSpy).toHaveBeenCalled();
   delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+});
+
+test("maps vendor marks through the listAccounts join and falls back to neutral", async () => {
+  vi.mocked(ipc.getOverview).mockResolvedValue({
+    demo: false,
+    accounts: [
+      {
+        // the DTO has no providerId — only the listAccounts join provides one
+        accountId: "account-aaaa1111-2222-3333-4444-555566667777",
+        providerName: "Weird Name",
+        alias: "Joined",
+        snapshot: {
+          observedAt: "2026-01-01T00:00:00Z",
+          source: "official_api",
+          balanceSufficient: null,
+          balances: [],
+          windows: [],
+        },
+      },
+      {
+        accountId: "account-bbbb1111-2222-3333-4444-555566667777",
+        providerName: "Mystery Vendor",
+        alias: "Unjoined",
+        snapshot: {
+          observedAt: "2026-01-01T00:00:00Z",
+          source: "official_api",
+          balanceSufficient: null,
+          balances: [],
+          windows: [],
+        },
+      },
+    ],
+  });
+  vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
+  vi.mocked(ipc.listAccounts).mockResolvedValue([
+    {
+      accountId: "account-aaaa1111-2222-3333-4444-555566667777",
+      providerId: "deepseek",
+      providerName: "Weird Name",
+      alias: "Joined",
+      credentialRef: null,
+      enabled: true,
+      createdAt: "2026-01-01T00:00:00Z",
+    },
+    // no summary row for the second account — the join misses
+  ]);
+  vi.mocked(ipc.listProviders).mockResolvedValue([]);
+  render(<App />);
+  await screen.findByText("Weird Name");
+
+  const joined = screen
+    .getByRole("button", { name: "Show details for Weird Name, Joined" })
+    .querySelector(".provider-mark");
+  expect(joined).toHaveClass("mark-deepseek");
+
+  const unjoined = screen
+    .getByRole("button", { name: "Show details for Mystery Vendor, Unjoined" })
+    .querySelector(".provider-mark");
+  expect(unjoined).not.toBeNull();
+  // unmatched vendors keep the neutral fallback plate (no vendor class)
+  expect(unjoined?.className).toBe("provider-mark");
+});
+
+test("lights round(pct / 100 * 48) dots in the hero chart", async () => {
+  vi.mocked(ipc.getOverview).mockResolvedValue({
+    demo: true,
+    accounts: [
+      {
+        accountId: "demo-1",
+        providerName: "Atlas",
+        alias: "First",
+        snapshot: {
+          observedAt: "2026-01-01T00:00:00Z",
+          source: "demo",
+          balanceSufficient: null,
+          balances: [],
+          windows: [
+            {
+              windowId: "main",
+              label: "Main",
+              unit: "request",
+              period: { kind: "fixed" },
+              used: "32",
+              remaining: "68",
+              limit: "100",
+              usedPercent: 32,
+              remainingPercent: 68,
+              resetAt: null,
+              nextRecoveryAt: null,
+            },
+          ],
+        },
+      },
+    ],
+  });
+  vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
+  render(<App />);
+  await screen.findByText("Atlas");
+  const column = document.querySelector(".dot-col");
+  expect(column).not.toBeNull();
+  expect(column?.querySelectorAll(".dot").length).toBe(48);
+  expect(column?.querySelectorAll(".dot.on").length).toBe(33);
+});
+
+test("hero segmented control switches with arrow keys and moves the focus window", async () => {
+  vi.mocked(ipc.getOverview).mockResolvedValue({
+    demo: true,
+    accounts: [
+      {
+        accountId: "demo-1",
+        providerName: "Atlas",
+        alias: "First",
+        snapshot: {
+          observedAt: "2026-01-01T00:00:00Z",
+          source: "demo",
+          balanceSufficient: null,
+          balances: [],
+          windows: [
+            {
+              windowId: "main",
+              label: "Main",
+              unit: "request",
+              period: { kind: "fixed" },
+              used: "50",
+              remaining: "50",
+              limit: "100",
+              usedPercent: 50,
+              remainingPercent: 50,
+              resetAt: null,
+              nextRecoveryAt: null,
+            },
+          ],
+        },
+      },
+      {
+        accountId: "demo-2",
+        providerName: "Nova",
+        alias: "Second",
+        snapshot: {
+          observedAt: "2026-01-01T00:00:00Z",
+          source: "demo",
+          balanceSufficient: null,
+          balances: [],
+          windows: [
+            {
+              windowId: "main",
+              label: "Main",
+              unit: "request",
+              period: { kind: "fixed" },
+              used: "20",
+              remaining: "12",
+              limit: "100",
+              usedPercent: 20,
+              remainingPercent: 12,
+              resetAt: null,
+              nextRecoveryAt: null,
+            },
+          ],
+        },
+      },
+    ],
+  });
+  vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
+  render(<App />);
+  await screen.findByText("Atlas");
+
+  const tablist = screen.getByRole("tablist", { name: "Quota view" });
+  const remainingTab = within(tablist).getByRole("tab", { name: "Remaining" });
+  const usedTab = within(tablist).getByRole("tab", { name: "Used" });
+  expect(remainingTab).toHaveAttribute("aria-selected", "true");
+  // remaining view focuses the known minimum (Nova at 12%)
+  expect(screen.getByText("Nova · Second")).toBeInTheDocument();
+
+  fireEvent.keyDown(remainingTab, { key: "ArrowRight" });
+  expect(usedTab).toHaveAttribute("aria-selected", "true");
+  expect(usedTab).toHaveFocus();
+  // used view focuses the known maximum (Atlas at 50%)
+  expect(screen.getByText("Atlas · First")).toBeInTheDocument();
+  expect(screen.queryByText("Nova · Second")).not.toBeInTheDocument();
+});
+
+test("clear-filter chip empties the query and restores the list", async () => {
+  vi.mocked(ipc.getOverview).mockResolvedValue(shellOverview);
+  vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
+  render(<App />);
+  await screen.findByText("Atlas");
+
+  fireEvent.click(screen.getByRole("button", { name: "Search accounts" }));
+  fireEvent.change(
+    screen.getByPlaceholderText("Filter by name, alias, or source"),
+    { target: { value: "ir" } },
+  );
+  expect(screen.getAllByRole("article")).toHaveLength(2);
+
+  const chip = screen.getByRole("button", { name: "ir" });
+  fireEvent.click(chip);
+  expect(
+    screen.getByPlaceholderText("Filter by name, alias, or source"),
+  ).toHaveValue("");
+  expect(screen.getAllByRole("article")).toHaveLength(3);
+});
+
+test("classifies a balance-only account with insufficient funds as low", async () => {
+  vi.mocked(ipc.getOverview).mockResolvedValue({
+    demo: false,
+    accounts: [
+      {
+        accountId: "account-1",
+        providerName: "DeepSeek",
+        alias: "Personal",
+        snapshot: {
+          observedAt: "2026-01-01T00:00:00Z",
+          source: "official_api",
+          balanceSufficient: false,
+          balances: [{ amount: "0", currency: "USD", kind: "total" }],
+          windows: [],
+        },
+      },
+    ],
+  });
+  vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
+  render(<App />);
+  const card = (await screen.findByText("DeepSeek")).closest("article");
+  if (!card) throw new Error("DeepSeek row not found");
+  expect(within(card).getByText("Low")).toBeInTheDocument();
+  expect(
+    within(card).getByText("Balance insufficient for API calls"),
+  ).toBeInTheDocument();
+  expect(within(card).queryByRole("progressbar")).not.toBeInTheDocument();
+});
+
+test("expanded details reuse the evidence-tiered source label", async () => {
+  vi.mocked(ipc.getOverview).mockResolvedValue({
+    demo: false,
+    accounts: [
+      {
+        accountId: "account-1",
+        providerName: "OpenRouter",
+        alias: "Verified",
+        snapshot: {
+          observedAt: "2026-01-01T00:00:00Z",
+          source: "official_api",
+          balanceSufficient: null,
+          balances: [],
+          windows: [
+            {
+              windowId: "main",
+              label: "Main",
+              unit: "request",
+              period: { kind: "fixed" },
+              used: null,
+              remaining: null,
+              limit: null,
+              usedPercent: null,
+              remainingPercent: null,
+              resetAt: null,
+              nextRecoveryAt: null,
+            },
+          ],
+        },
+      },
+    ],
+  });
+  vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
+  vi.mocked(ipc.listAccounts).mockResolvedValue([
+    {
+      accountId: "account-1",
+      providerId: "openrouter",
+      providerName: "OpenRouter",
+      alias: "Verified",
+      credentialRef: null,
+      enabled: true,
+      createdAt: "2026-01-01T00:00:00Z",
+    },
+  ]);
+  vi.mocked(ipc.listProviders).mockResolvedValue([
+    {
+      id: "openrouter",
+      name: "OpenRouter",
+      description: "",
+      quotaRead: true,
+      balanceRead: true,
+      demo: false,
+      evidence: {
+        status: "verified",
+        sourceUrl: null,
+        evidenceNote: "",
+        verifiedAt: null,
+      },
+    },
+  ]);
+  render(<App />);
+  const card = (await screen.findByText("Verified")).closest("article");
+  if (!card) throw new Error("OpenRouter row not found");
+  // row tag shows the verified tier…
+  expect(
+    within(card).getByText("Official API · Verified", {
+      selector: ".src-tag",
+    }),
+  ).toBeInTheDocument();
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Show details for OpenRouter, Verified",
+    }),
+  );
+  // …and the expanded source row shows the same tier (no hardcoded tier)
+  expect(
+    within(card).getByText("Official API · Verified", {
+      selector: ".provider-details strong",
+    }),
+  ).toBeInTheDocument();
+  expect(within(card).queryByText(/experimental/i)).not.toBeInTheDocument();
 });

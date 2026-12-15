@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowDownRight,
   ArrowUpRight,
-  ChevronDown,
   CircleHelp,
   Pin,
   RefreshCw,
@@ -11,21 +10,28 @@ import {
 } from "lucide-react";
 import type {
   AccountSnapshot,
-  Balance,
+  AccountSummary,
   Overview,
-  QuotaWindow,
+  ProviderSummary,
   RefreshStatus,
 } from "./generated/types";
 import { ConnectProvider } from "./ConnectProvider";
 import type { ConnectProviderId } from "./ConnectProvider";
 import { ipc } from "./ipc";
 import { localeFor, type Language } from "./i18n";
+import {
+  evidenceStatusFor,
+  markClassFor as markClassForId,
+  type EvidenceStatus,
+  type QuotaView,
+} from "./accountStatus";
 import { IconRail, type ShellView } from "./components/IconRail";
 import { TopBar, type LowAlert } from "./components/TopBar";
+import { HeroCard } from "./components/HeroCard";
+import { AccountList } from "./components/AccountList";
 
 const panel = new URLSearchParams(window.location.search).has("panel");
 
-type QuotaView = "remaining" | "used";
 type AccountSort = "default" | "lowest";
 type ThemePreference = "system" | "light" | "dark";
 
@@ -104,27 +110,16 @@ function message(error: unknown): string {
   return String(error);
 }
 
-function localTime(value: string, language: Language): string {
-  return new Intl.DateTimeFormat(localeFor(language), {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
-}
-
-/**
- * Vendor mark class for a provider, keyed by provider name (the DTO has no
- * provider id on AccountSnapshot). Unknown providers return "" and fall back to
- * the neutral .provider-mark plate — never derive classes from account ids:
- * real ids are account-{uuid} and would only match by accident.
- */
-function markClass(providerName: string): string {
-  const name = providerName.toLowerCase();
-  if (name.includes("atlas")) return "mark-atlas";
-  if (name.includes("nova")) return "mark-nova";
-  if (name.includes("orbit")) return "mark-orbit";
-  if (name.includes("deepseek")) return "mark-deepseek";
-  if (name.includes("openrouter")) return "mark-openrouter";
-  return "";
+/** Best-effort IPC helper: missing or failing joins fall back instead of breaking the load. */
+async function safeInvoke<T>(
+  fn: (() => Promise<T>) | undefined,
+  fallback: T,
+): Promise<T> {
+  try {
+    return (await fn?.()) ?? fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 /**
@@ -148,347 +143,6 @@ export function filterAccounts(
       .toLowerCase()
       .includes(needle);
   });
-}
-
-function quotaLabel(quota: QuotaWindow, language: Language): string {
-  if (language === "en") return quota.label;
-  const labels: Record<string, string> = {
-    "usage-total": "总用量",
-    "usage-daily": "今日用量（UTC）",
-    "usage-weekly": "本周用量（UTC）",
-    "usage-monthly": "本月用量（UTC）",
-    "free-model-daily": "免费模型等级额度 · 每日（UTC）",
-  };
-  if (quota.windowId === "key-limit") {
-    if (quota.label.endsWith("· daily")) return "密钥积分上限 · 每日";
-    if (quota.label.endsWith("· weekly")) return "密钥积分上限 · 每周";
-    if (quota.label.endsWith("· monthly")) return "密钥积分上限 · 每月";
-    if (quota.label.endsWith("· unlimited")) return "密钥积分上限 · 无限制";
-    return "密钥积分上限";
-  }
-  return labels[quota.windowId] ?? quota.label;
-}
-
-function balanceLabel(
-  balance: Balance,
-  language: Language,
-  fallback: string,
-): string {
-  switch (balance.kind) {
-    case "total":
-      return language === "zh" ? "可用余额" : "Available balance";
-    case "granted":
-      return language === "zh" ? "赠送余额" : "Granted balance";
-    case "topped_up":
-      return language === "zh" ? "充值余额" : "Topped-up balance";
-    case null:
-      return fallback;
-  }
-}
-
-function QuotaRow({
-  quota,
-  view,
-  language,
-  t,
-}: {
-  quota: QuotaWindow;
-  view: QuotaView;
-  language: Language;
-  t: Copy;
-}) {
-  const percent =
-    view === "remaining" ? quota.remainingPercent : quota.usedPercent;
-  const amount = view === "remaining" ? quota.remaining : quota.used;
-  const low = quota.remainingPercent !== null && quota.remainingPercent <= 15;
-  const unitFor = (value: string) =>
-    quota.unit === "percent"
-      ? "%"
-      : language === "zh"
-        ? { request: "次", token: "Token", credit: "积分" }[quota.unit]
-        : `${quota.unit}${value === "1" ? "" : "s"}`;
-  const formatAmount = (value: string) => {
-    const unit = unitFor(value);
-    return `${value}${unit === "%" ? "%" : ` ${unit}`}`;
-  };
-  const unit = unitFor(amount ?? "");
-  const amountLabel =
-    amount !== null
-      ? language === "zh"
-        ? `${view === "used" ? t.used : t.remaining} ${amount}${quota.limit !== null ? ` / ${quota.limit}` : ""}${unit === "%" ? "%" : ` ${unit}`}`
-        : `${amount}${quota.limit !== null ? ` / ${quota.limit}` : ""} ${unit} ${view}`
-      : percent === null
-        ? view === "used"
-          ? t.usedUnavailable
-          : `${t.remainingUnavailable}${quota.used !== null ? ` · ${t.used}: ${formatAmount(quota.used)}` : ""}`
-        : view === "used"
-          ? t.used
-          : t.remaining;
-  return (
-    <div className="quota-row">
-      <div className="quota-label">
-        <span>{quotaLabel(quota, language)}</span>
-        <strong className={low ? "warning-text" : ""}>
-          {percent === null ? "—" : `${Number(percent.toFixed(1))}%`}
-        </strong>
-      </div>
-      {percent !== null && (
-        <div
-          className="meter"
-          role="progressbar"
-          aria-label={`${quotaLabel(quota, language)} ${view === "used" ? t.used : t.remaining}`}
-          aria-valuenow={percent}
-          aria-valuemin={0}
-          aria-valuemax={100}
-        >
-          <span
-            className={low ? "meter-fill low" : "meter-fill"}
-            style={{ width: `${percent}%` }}
-          />
-        </div>
-      )}
-      <div className="quota-meta">
-        <span>{amountLabel}</span>
-        {low && <span className="low-label">{t.lowRemaining}</span>}
-        {quota.nextRecoveryAt && (
-          <span>
-            {t.nextRecovery} {localTime(quota.nextRecoveryAt, language)}
-          </span>
-        )}
-        {quota.resetAt && (
-          <span>
-            {t.resets} {localTime(quota.resetAt, language)}
-          </span>
-        )}
-      </div>
-      {quota.windowId === "free-model-daily" && (
-        <p className="quota-hint">
-          {language === "zh"
-            ? "这是等级策略，部分账户或请求可能不受此限制。"
-            : "Tier policy; some accounts or requests may be exempt."}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function ProviderCard({
-  account,
-  view,
-  language,
-  t,
-  onRemoved,
-}: {
-  account: AccountSnapshot;
-  view: QuotaView;
-  language: Language;
-  t: Copy;
-  onRemoved: () => void | Promise<void>;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  const [removing, setRemoving] = useState(false);
-  const [removeError, setRemoveError] = useState<string | null>(null);
-  const detailsId = `details-${account.accountId}`;
-  const isDemo = account.snapshot.source === "demo";
-  const remove = async () => {
-    setRemoving(true);
-    setRemoveError(null);
-    try {
-      if (!(await ipc.removeAccount(account.accountId))) {
-        throw new Error("Account was not removed");
-      }
-      await onRemoved();
-    } catch (reason) {
-      const eventError =
-        typeof reason === "object" &&
-        reason !== null &&
-        "code" in reason &&
-        reason.code === "event_error";
-      setRemoveError(
-        eventError
-          ? language === "zh"
-            ? "账户已删除，但窗口未能更新，请重新加载。"
-            : "Account removed, but the window could not update. Reload it."
-          : language === "zh"
-            ? "无法完整删除账户，请检查系统凭据库后重试。"
-            : "Could not fully remove the account. Check your system credential store and retry.",
-      );
-    } finally {
-      setRemoving(false);
-    }
-  };
-  return (
-    <article className="provider-card" id={`account-${account.accountId}`}>
-      <div className="provider-header">
-        <button
-          className="provider-toggle"
-          aria-expanded={expanded}
-          aria-controls={detailsId}
-          aria-label={`${expanded ? (language === "zh" ? "隐藏" : "Hide") : language === "zh" ? "显示" : "Show"} ${language === "zh" ? "详情：" : "details for"} ${account.providerName}, ${account.alias}`}
-          onClick={() => setExpanded(!expanded)}
-        >
-          <span
-            className={
-              markClass(account.providerName)
-                ? `provider-mark ${markClass(account.providerName)}`
-                : "provider-mark"
-            }
-            aria-hidden="true"
-          >
-            {account.providerName.charAt(0)}
-          </span>
-          <span className="provider-title">
-            <strong>{account.providerName}</strong>
-            <span>{account.alias}</span>
-          </span>
-          <ChevronDown
-            size={16}
-            className={expanded ? "chevron expanded" : "chevron"}
-            aria-hidden="true"
-          />
-        </button>
-        <span className="source-tag">
-          {isDemo ? "Demo" : language === "zh" ? "实验性" : "Experimental"}
-        </span>
-      </div>
-      {account.snapshot.windows.length > 0 && (
-        <div className="quota-list">
-          {account.snapshot.windows.map((quota) => (
-            <QuotaRow
-              key={quota.windowId}
-              quota={quota}
-              view={view}
-              language={language}
-              t={t}
-            />
-          ))}
-        </div>
-      )}
-      {account.snapshot.balances.length > 0 && (
-        <div className="balance-list">
-          {account.snapshot.balances.map((balance) => (
-            <div
-              className="balance"
-              key={`${balance.currency}-${balance.kind ?? "balance"}`}
-            >
-              <span>{balanceLabel(balance, language, t.balance)}</span>
-              <strong>
-                {balance.currency}{" "}
-                {balance.amount ??
-                  (language === "zh" ? "未报告" : "Not reported")}
-              </strong>
-            </div>
-          ))}
-        </div>
-      )}
-      {account.snapshot.balanceSufficient !== null && (
-        <p
-          className={
-            account.snapshot.balanceSufficient
-              ? "balance-state"
-              : "balance-state insufficient"
-          }
-        >
-          {account.snapshot.balanceSufficient
-            ? language === "zh"
-              ? "余额足以调用 API"
-              : "Balance sufficient for API calls"
-            : language === "zh"
-              ? "余额不足以调用 API"
-              : "Balance insufficient for API calls"}
-          {account.snapshot.balances.length === 0 &&
-            (language === "zh" ? " · 未报告余额" : " · No balance reported")}
-        </p>
-      )}
-      <div className="provider-details" id={detailsId} hidden={!expanded}>
-        <div>
-          <span>{t.source}</span>
-          <strong>
-            {isDemo
-              ? t.simulatedDemo
-              : language === "zh"
-                ? "官方 API · 实验性"
-                : "Official API · experimental"}
-          </strong>
-        </div>
-        {account.snapshot.windows.map((quota) => (
-          <div key={quota.windowId}>
-            <span>{quotaLabel(quota, language)}</span>
-            <strong>
-              {quota.period.kind === "rolling"
-                ? `${t.rolling} · ${quota.period.seconds}${language === "zh" ? " 秒" : " seconds"}`
-                : quota.period.kind === "fixed"
-                  ? t.fixedPeriod
-                  : t.periodUnavailable}
-            </strong>
-          </div>
-        ))}
-      </div>
-      {!panel && !isDemo && expanded && (
-        <div className="account-removal">
-          {confirming ? (
-            <div className="removal-confirmation">
-              <span>
-                {language === "zh"
-                  ? "删除此账户及其系统凭据？"
-                  : "Remove this account and its system credential?"}
-              </span>
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setConfirming(false)}
-                  disabled={removing}
-                >
-                  {language === "zh" ? "取消" : "Cancel"}
-                </button>
-                <button
-                  type="button"
-                  className="remove-button"
-                  onClick={() => void remove()}
-                  disabled={removing}
-                >
-                  {removing
-                    ? language === "zh"
-                      ? "正在删除…"
-                      : "Removing…"
-                    : language === "zh"
-                      ? "确认删除"
-                      : "Confirm removal"}
-                </button>
-              </div>
-            </div>
-          ) : (
-            <button
-              type="button"
-              className="remove-button"
-              onClick={() => setConfirming(true)}
-            >
-              {language === "zh" ? "删除账户" : "Remove account"}
-            </button>
-          )}
-          {removeError && (
-            <p className="connect-error" role="alert">
-              {removeError}
-            </p>
-          )}
-        </div>
-      )}
-      <div className="card-footer">
-        <span>
-          <span className={isDemo ? "status-dot" : "neutral-dot"} />{" "}
-          {isDemo
-            ? t.simulatedData
-            : language === "zh"
-              ? "已保存 · 官方 API"
-              : "Saved data · official API"}
-        </span>
-        <span>
-          {t.updated} {localTime(account.snapshot.observedAt, language)}
-        </span>
-      </div>
-    </article>
-  );
 }
 
 /** Low-quota alerts for the notifications popover (remaining ≤ 15%, worst window per account). */
@@ -530,6 +184,10 @@ type OverviewBodyProps = {
   setQuotaView: (view: QuotaView) => void;
   accountSort: AccountSort;
   setAccountSort: (sort: AccountSort) => void;
+  query: string;
+  onClearQuery: () => void;
+  evidenceFor: (account: AccountSnapshot) => EvidenceStatus | undefined;
+  markClassFor: (account: AccountSnapshot) => string;
   overview: Overview | null;
   accounts: Array<{ account: AccountSnapshot }> | null;
   loading: boolean;
@@ -586,6 +244,10 @@ function OverviewBody({
   setQuotaView,
   accountSort,
   setAccountSort,
+  query,
+  onClearQuery,
+  evidenceFor,
+  markClassFor,
   overview,
   accounts,
   loading,
@@ -690,56 +352,69 @@ function OverviewBody({
           </button>
         </div>
       )}
-      <div className="section-heading">
-        <div>
-          <h2>
-            {language === "zh" ? "账户" : "Accounts"}{" "}
-            <span>{overview?.accounts.length ?? "—"}</span>
-          </h2>
-          <p>
-            {language === "zh"
-              ? "把所有限制集中在一处"
-              : "All your limits, in one place"}
-          </p>
-        </div>
-        <div className="section-status" role="status" aria-live="polite">
-          <span
-            className={
-              refreshStatus?.inFlight ||
-              lowCount === null ||
-              !hasPercentage ||
-              (lowCount === 0 && hasUnknownPercentage)
-                ? "neutral-dot"
-                : lowCount > 0
-                  ? "warning-dot"
-                  : "status-dot"
-            }
-          />{" "}
-          {refreshStatus?.inFlight
-            ? language === "zh"
-              ? "正在刷新账户…"
-              : "Refreshing accounts…"
-            : lowCount === null
+      {overview && overview.accounts.length > 0 && (
+        <HeroCard
+          overview={overview}
+          view={quotaView}
+          onViewChange={setQuotaView}
+          language={language}
+          valueStrings={t}
+        />
+      )}
+      <AccountList
+        accounts={accounts ?? []}
+        total={overview?.accounts.length ?? "—"}
+        query={query}
+        onClearQuery={onClearQuery}
+        accountSort={accountSort}
+        onAccountSortChange={setAccountSort}
+        language={language}
+        view={quotaView}
+        strings={t}
+        evidenceFor={evidenceFor}
+        markClassFor={markClassFor}
+        removable={!panel}
+        onRemoved={onReload}
+        status={
+          <>
+            <span
+              className={
+                refreshStatus?.inFlight ||
+                lowCount === null ||
+                !hasPercentage ||
+                (lowCount === 0 && hasUnknownPercentage)
+                  ? "neutral-dot"
+                  : lowCount > 0
+                    ? "warning-dot"
+                    : "status-dot"
+              }
+            />{" "}
+            {refreshStatus?.inFlight
               ? language === "zh"
-                ? "等待数据"
-                : "Awaiting data"
-              : !hasPercentage
+                ? "正在刷新账户…"
+                : "Refreshing accounts…"
+              : lowCount === null
                 ? language === "zh"
-                  ? "未报告百分比"
-                  : "No percentage reported"
-                : lowCount > 0
+                  ? "等待数据"
+                  : "Awaiting data"
+                : !hasPercentage
                   ? language === "zh"
-                    ? `${lowCount} 项需要关注`
-                    : `${lowCount} needs attention`
-                  : hasUnknownPercentage
+                    ? "未报告百分比"
+                    : "No percentage reported"
+                  : lowCount > 0
                     ? language === "zh"
-                      ? "部分百分比不可用"
-                      : "Some percentages unavailable"
-                    : language === "zh"
-                      ? "未报告低额度"
-                      : "No low limits reported"}
-        </div>
-      </div>
+                      ? `${lowCount} 项需要关注`
+                      : `${lowCount} needs attention`
+                    : hasUnknownPercentage
+                      ? language === "zh"
+                        ? "部分百分比不可用"
+                        : "Some percentages unavailable"
+                      : language === "zh"
+                        ? "未报告低额度"
+                        : "No low limits reported"}
+          </>
+        }
+      />
       {!panel && (
         <ConnectTriggers
           language={language}
@@ -783,65 +458,6 @@ function OverviewBody({
             <RefreshCw size={14} />
             {t.reloadDemo}
           </button>
-        </div>
-      )}
-      {overview && overview.accounts.length > 0 && (
-        <div className="quota-controls">
-          <fieldset className="quota-view">
-            <legend className="sr-only">
-              {language === "zh" ? "额度视图" : "Quota view"}
-            </legend>
-            {(["remaining", "used"] as const).map((view) => (
-              <label key={view}>
-                <input
-                  type="radio"
-                  name="quota-view"
-                  value={view}
-                  checked={quotaView === view}
-                  onChange={() => setQuotaView(view)}
-                />
-                <span>{view === "remaining" ? t.remaining : t.used}</span>
-              </label>
-            ))}
-          </fieldset>
-          <label className="sort-control">
-            <span className="sr-only">
-              {language === "zh" ? "账户排序" : "Sort accounts"}
-            </span>
-            <select
-              aria-label={language === "zh" ? "账户排序" : "Sort accounts"}
-              value={accountSort}
-              onChange={(event) => {
-                if (
-                  event.target.value === "default" ||
-                  event.target.value === "lowest"
-                ) {
-                  setAccountSort(event.target.value);
-                }
-              }}
-            >
-              <option value="default">
-                {language === "zh" ? "默认顺序" : "Default order"}
-              </option>
-              <option value="lowest">
-                {language === "zh" ? "最低剩余" : "Lowest remaining"}
-              </option>
-            </select>
-          </label>
-        </div>
-      )}
-      {accounts && (
-        <div className="cards">
-          {accounts.map(({ account }) => (
-            <ProviderCard
-              key={account.accountId}
-              account={account}
-              view={quotaView}
-              language={language}
-              t={t}
-              onRemoved={onReload}
-            />
-          ))}
         </div>
       )}
       {!panel && (
@@ -929,6 +545,10 @@ export function App() {
   const [view, setView] = useState<ShellView>("overview");
   const [settingsSection, setSettingsSection] = useState("general");
   const [query, setQuery] = useState("");
+  const [providerIdByAccount, setProviderIdByAccount] = useState<
+    Map<string, string>
+  >(new Map());
+  const [providers, setProviders] = useState<ProviderSummary[]>([]);
   const locateSeq = useRef(0);
   const [pendingLocate, setPendingLocate] = useState<{
     id: string;
@@ -963,8 +583,21 @@ export function App() {
 
   const load = useCallback(async () => {
     try {
-      const data = await ipc.getOverview();
+      // listAccounts joins AccountSummary.providerId onto snapshots (the DTO
+      // carries none); listProviders supplies evidence for the source labels.
+      // Both are best-effort: a missing/failing join must not lose the overview.
+      const [data, summaries, providerList] = await Promise.all([
+        ipc.getOverview(),
+        safeInvoke(ipc.listAccounts, [] as AccountSummary[]),
+        safeInvoke(ipc.listProviders, [] as ProviderSummary[]),
+      ]);
       setOverview(data);
+      setProviderIdByAccount(
+        new Map(
+          summaries.map((summary) => [summary.accountId, summary.providerId]),
+        ),
+      );
+      setProviders(providerList);
       setError(null);
     } catch (reason) {
       setError(message(reason));
@@ -1112,6 +745,16 @@ export function App() {
 
   const lowAlerts = lowAlertsFor(overview, language);
 
+  // Join helpers: evidence status comes from list_providers by provider name;
+  // provider ids come from the listAccounts join (AccountSnapshot has none).
+  const evidenceFor = (account: AccountSnapshot) =>
+    evidenceStatusFor(account.providerName, providers);
+  const markClassFor = (account: AccountSnapshot) =>
+    markClassForId(
+      providerIdByAccount.get(account.accountId),
+      account.providerName,
+    );
+
   /**
    * Notification action: locate the account row and focus its expand button
    * (no detail route). The row only exists on the overview view and only when
@@ -1176,6 +819,10 @@ export function App() {
       setQuotaView={setQuotaView}
       accountSort={accountSort}
       setAccountSort={setAccountSort}
+      query={query}
+      onClearQuery={() => setQuery("")}
+      evidenceFor={evidenceFor}
+      markClassFor={markClassFor}
       overview={overview}
       accounts={accounts}
       loading={loading}
@@ -1432,8 +1079,8 @@ export function App() {
                         <div className="tray-acc" key={account.accountId}>
                           <span
                             className={
-                              markClass(account.providerName)
-                                ? `provider-mark sm ${markClass(account.providerName)}`
+                              markClassFor(account)
+                                ? `provider-mark sm ${markClassFor(account)}`
                                 : "provider-mark sm"
                             }
                             aria-hidden="true"
