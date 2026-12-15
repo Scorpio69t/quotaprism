@@ -63,6 +63,8 @@ type AccountRowProps = {
   markClass: string;
   removable: boolean;
   onRemoved: () => void | Promise<void>;
+  /** Open the account detail page (row [›] or the expanded-region entry). */
+  onOpenDetail: () => void;
 };
 
 /**
@@ -84,6 +86,7 @@ export function AccountRow({
   markClass,
   removable,
   onRemoved,
+  onOpenDetail,
 }: AccountRowProps) {
   const [expanded, setExpanded] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -133,160 +136,172 @@ export function AccountRow({
       className={status === "low" ? "account-row is-low" : "account-row"}
       id={`account-${account.accountId}`}
     >
-      <button
-        type="button"
-        className="provider-toggle"
-        aria-expanded={expanded}
-        aria-controls={detailsId}
-        aria-label={`${expanded ? pick(copy.hide, language) : pick(copy.show, language)} ${pick(copy.details_for, language)} ${account.providerName}, ${account.alias}`}
-        onClick={() => setExpanded(!expanded)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            setExpanded((open) => !open);
-          }
-        }}
-      >
-        <span className="row-grid">
-          <span
-            className={
-              markClass ? `provider-mark ${markClass}` : "provider-mark"
+      <div className="row-head">
+        <button
+          type="button"
+          className="provider-toggle"
+          aria-expanded={expanded}
+          aria-controls={detailsId}
+          aria-label={`${expanded ? pick(copy.hide, language) : pick(copy.show, language)} ${pick(copy.details_for, language)} ${account.providerName}, ${account.alias}`}
+          onClick={() => setExpanded(!expanded)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              setExpanded((open) => !open);
             }
-            aria-hidden="true"
-          >
-            {account.providerName.charAt(0)}
-          </span>
-          <span className="row-id">
-            <strong>{account.providerName}</strong>
-            <span>
-              <span className="row-alias">{account.alias}</span> ·{" "}
+          }}
+        >
+          <span className="row-grid">
+            <span
+              className={
+                markClass ? `provider-mark ${markClass}` : "provider-mark"
+              }
+              aria-hidden="true"
+            >
+              {account.providerName.charAt(0)}
+            </span>
+            <span className="row-id">
+              <strong>{account.providerName}</strong>
+              <span>
+                <span className="row-alias">{account.alias}</span> ·{" "}
+                <span
+                  className={
+                    sourceTagClass(evidence)
+                      ? `src-tag ${sourceTagClass(evidence)}`
+                      : "src-tag"
+                  }
+                >
+                  {source}
+                </span>
+              </span>
+            </span>
+            <span className="row-quota">
+              {windows.map((window, index) => {
+                const percent =
+                  view === "remaining"
+                    ? window.remainingPercent
+                    : window.usedPercent;
+                const low =
+                  window.remainingPercent !== null &&
+                  window.remainingPercent <= 15;
+                const isPrimary = index === primaryIndex;
+                // One line per window (DESIGN.md:59): label · period | meter | value.
+                return (
+                  <span
+                    className={isPrimary ? "q-line is-primary" : "q-line"}
+                    key={`${window.windowId}-${window.label}`}
+                  >
+                    <span className="q-label">
+                      {/* label stays its own text node (exact-text queries) */}
+                      <span>{quotaLabel(window, language)}</span>
+                      <span> · {periodWord(window.period.kind, language)}</span>
+                    </span>
+                    {percent !== null ? (
+                      <span
+                        className="meter"
+                        role="progressbar"
+                        aria-label={`${quotaLabel(window, language)} ${view === "used" ? strings.used : strings.remaining}`}
+                        aria-valuenow={percent}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                      >
+                        <span
+                          className={low ? "meter-fill low" : "meter-fill"}
+                          style={{ width: `${percent}%` }}
+                        />
+                      </span>
+                    ) : (
+                      <span className="meter unknown" aria-hidden="true" />
+                    )}
+                    <span className="q-sub">
+                      {/* F13: the big value merges into the primary line at
+                        compact sizes (hidden at wide, where .row-val shows it).
+                        Split spans keep "N%" unique to .row-big. */}
+                      {isPrimary &&
+                        (primary === null ? null : (
+                          <span
+                            className={
+                              percent === null
+                                ? "q-val num unknown"
+                                : low
+                                  ? "q-val num low"
+                                  : "q-val num"
+                            }
+                            aria-hidden="true"
+                          >
+                            {percent === null ? (
+                              "—"
+                            ) : (
+                              <>
+                                <span>{Number(percent.toFixed(1))}</span>
+                                <span className="pct">%</span>
+                              </>
+                            )}
+                          </span>
+                        ))}
+                      <span className="q-sub-text">
+                        {windowValueText(window, view, language, strings)}
+                      </span>
+                      {low && (
+                        <span className="low-label">
+                          {strings.lowRemaining}
+                        </span>
+                      )}
+                    </span>
+                  </span>
+                );
+              })}
+            </span>
+            <span className="row-val">
+              {primary === null ? (
+                <strong className="row-big num">—</strong>
+              ) : (
+                <>
+                  {/* the one exact "N%" text node in a row (hero/dots/q-val
+                    split theirs so exact-text queries stay unambiguous) */}
+                  <strong className="row-big num">
+                    {(() => {
+                      const percent =
+                        view === "remaining"
+                          ? primary.remainingPercent
+                          : primary.usedPercent;
+                      return percent === null
+                        ? "—"
+                        : `${Number(percent.toFixed(1))}%`;
+                    })()}
+                  </strong>
+                  <span className="row-delta">
+                    {view === "used" ? strings.used : strings.remaining}
+                  </span>
+                </>
+              )}
+            </span>
+            <span className="row-side">
+              <span className={`status-pill ${status}`}>
+                {statusLabel(status, language)}
+              </span>
+              {/* F22: relative freshness in the row; the absolute local time
+                stays in the title and the expanded details */}
               <span
-                className={
-                  sourceTagClass(evidence)
-                    ? `src-tag ${sourceTagClass(evidence)}`
-                    : "src-tag"
-                }
+                className="row-updated"
+                title={localTime(account.snapshot.observedAt, language)}
               >
-                {source}
+                <Clock size={11} aria-hidden="true" />{" "}
+                {agoLabel(account.snapshot.observedAt, language)}
               </span>
             </span>
           </span>
-          <span className="row-quota">
-            {windows.map((window, index) => {
-              const percent =
-                view === "remaining"
-                  ? window.remainingPercent
-                  : window.usedPercent;
-              const low =
-                window.remainingPercent !== null &&
-                window.remainingPercent <= 15;
-              const isPrimary = index === primaryIndex;
-              // One line per window (DESIGN.md:59): label · period | meter | value.
-              return (
-                <span
-                  className={isPrimary ? "q-line is-primary" : "q-line"}
-                  key={`${window.windowId}-${window.label}`}
-                >
-                  <span className="q-label">
-                    {/* label stays its own text node (exact-text queries) */}
-                    <span>{quotaLabel(window, language)}</span>
-                    <span> · {periodWord(window.period.kind, language)}</span>
-                  </span>
-                  {percent !== null ? (
-                    <span
-                      className="meter"
-                      role="progressbar"
-                      aria-label={`${quotaLabel(window, language)} ${view === "used" ? strings.used : strings.remaining}`}
-                      aria-valuenow={percent}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                    >
-                      <span
-                        className={low ? "meter-fill low" : "meter-fill"}
-                        style={{ width: `${percent}%` }}
-                      />
-                    </span>
-                  ) : (
-                    <span className="meter unknown" aria-hidden="true" />
-                  )}
-                  <span className="q-sub">
-                    {/* F13: the big value merges into the primary line at
-                        compact sizes (hidden at wide, where .row-val shows it).
-                        Split spans keep "N%" unique to .row-big. */}
-                    {isPrimary &&
-                      (primary === null ? null : (
-                        <span
-                          className={
-                            percent === null
-                              ? "q-val num unknown"
-                              : low
-                                ? "q-val num low"
-                                : "q-val num"
-                          }
-                          aria-hidden="true"
-                        >
-                          {percent === null ? (
-                            "—"
-                          ) : (
-                            <>
-                              <span>{Number(percent.toFixed(1))}</span>
-                              <span className="pct">%</span>
-                            </>
-                          )}
-                        </span>
-                      ))}
-                    <span className="q-sub-text">
-                      {windowValueText(window, view, language, strings)}
-                    </span>
-                    {low && (
-                      <span className="low-label">{strings.lowRemaining}</span>
-                    )}
-                  </span>
-                </span>
-              );
-            })}
-          </span>
-          <span className="row-val">
-            {primary === null ? (
-              <strong className="row-big num">—</strong>
-            ) : (
-              <>
-                {/* the one exact "N%" text node in a row (hero/dots/q-val
-                    split theirs so exact-text queries stay unambiguous) */}
-                <strong className="row-big num">
-                  {(() => {
-                    const percent =
-                      view === "remaining"
-                        ? primary.remainingPercent
-                        : primary.usedPercent;
-                    return percent === null
-                      ? "—"
-                      : `${Number(percent.toFixed(1))}%`;
-                  })()}
-                </strong>
-                <span className="row-delta">
-                  {view === "used" ? strings.used : strings.remaining}
-                </span>
-              </>
-            )}
-          </span>
-          <span className="row-side">
-            <span className={`status-pill ${status}`}>
-              {statusLabel(status, language)}
-            </span>
-            {/* F22: relative freshness in the row; the absolute local time
-                stays in the title and the expanded details */}
-            <span
-              className="row-updated"
-              title={localTime(account.snapshot.observedAt, language)}
-            >
-              <Clock size={11} aria-hidden="true" />{" "}
-              {agoLabel(account.snapshot.observedAt, language)}
-            </span>
-          </span>
-          <ChevronRight size={14} className="row-go" aria-hidden="true" />
-        </span>
-      </button>
+        </button>
+        <button
+          type="button"
+          className="row-go"
+          aria-label={pick(copy.viewDetails, language)}
+          title={pick(copy.viewDetails, language)}
+          onClick={onOpenDetail}
+        >
+          <ChevronRight size={14} aria-hidden="true" />
+        </button>
+      </div>
 
       {account.snapshot.balances.length > 0 && (
         <div className="balance-list">
@@ -351,6 +366,14 @@ export function AccountRow({
         <div>
           <span>{strings.updated}</span>
           <strong>{localTime(account.snapshot.observedAt, language)}</strong>
+        </div>
+        <div>
+          {/* R2 entry for <=1240px (the [›] column is hidden there) — Tab
+              reachable inside the expanded region */}
+          <button type="button" className="detail-entry" onClick={onOpenDetail}>
+            <ChevronRight size={13} aria-hidden="true" />
+            {pick(copy.viewDetails, language)}
+          </button>
         </div>
       </div>
 

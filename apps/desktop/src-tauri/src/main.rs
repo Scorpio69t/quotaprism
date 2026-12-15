@@ -2,8 +2,8 @@
 
 use prism_app::AccountService;
 use prism_core::{
-    AccountSummary, AddAccountInput, Overview, ProviderSummary, PublicError, RefreshStatus,
-    UpdateAccountInput,
+    AccountDetail, AccountSummary, AddAccountInput, Overview, ProviderSummary, PublicError,
+    RefreshStatus, UpdateAccountInput,
 };
 use prism_security::KeyringSecretStore;
 use std::sync::{
@@ -70,6 +70,14 @@ fn list_providers(state: State<'_, AccountAppState>) -> Result<Vec<ProviderSumma
 #[tauri::command]
 fn list_accounts(state: State<'_, AccountAppState>) -> Result<Vec<AccountSummary>, PublicError> {
     state.0.list_accounts()
+}
+
+#[tauri::command]
+fn get_account(
+    state: State<'_, AccountAppState>,
+    account_id: String,
+) -> Result<AccountDetail, PublicError> {
+    state.0.get_account(&account_id)
 }
 
 #[tauri::command]
@@ -284,6 +292,7 @@ fn main() {
             get_refresh_status,
             list_providers,
             list_accounts,
+            get_account,
             add_account,
             connect_openrouter,
             connect_deepseek,

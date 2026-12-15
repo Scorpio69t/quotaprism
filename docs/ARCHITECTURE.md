@@ -87,6 +87,7 @@ SQLite 单库，开启 foreign_keys，WAL 在目标平台验证；单写入队�
 |---|---|---|
 | list_providers | none | ProviderSummary[] |
 | list_accounts | none | AccountSummary[] |
+| get_account | account_id | AccountDetail（summary + snapshot + evidence；无 secret，credentialRef 与 list_accounts 同口径；不存在返回 account_not_found） |
 | add_account | provider_id, alias, auth_input | AccountSummary（无 secret） |
 | update_account | account_id, patch | AccountSummary |
 | remove_account | account_id | operation result |

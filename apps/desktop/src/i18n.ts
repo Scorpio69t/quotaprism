@@ -365,6 +365,78 @@ export const copy = {
     zh: "复制脱敏诊断",
     en: "Copy redacted diagnostics",
   },
+  // ---- account detail (R2-account-detail) ----
+  accountDetail: { zh: "账户详情", en: "Account detail" },
+  back: { zh: "返回", en: "Back" },
+  viewDetails: { zh: "查看详情", en: "View details" },
+  refreshNow: { zh: "立即刷新", en: "Refresh now" },
+  refreshingNow: { zh: "刷新中…", en: "Refreshing…" },
+  renameAlias: { zh: "重命名", en: "Rename alias" },
+  save: { zh: "保存", en: "Save" },
+  enabledAccount: { zh: "启用账户", en: "Enabled" },
+  skipScheduledRefreshes: {
+    zh: "停用后跳过自动刷新",
+    en: "Skip scheduled refreshes",
+  },
+  windowDetails: { zh: "窗口明细", en: "Window details" },
+  dataNotes: { zh: "数据说明", en: "Data notes" },
+  sourceFreshness: { zh: "来源与新鲜度", en: "Source & freshness" },
+  accountActions: { zh: "账户操作", en: "Account actions" },
+  evidence: { zh: "接入状态", en: "Evidence" },
+  lastSuccess: { zh: "最近成功", en: "Last success" },
+  freshnessLabel: { zh: "数据新鲜度", en: "Freshness" },
+  fresh: { zh: "新鲜", en: "Fresh" },
+  lastError: { zh: "最近错误", en: "Last error" },
+  noneValue: { zh: "无", en: "None" },
+  currenciesLabel: { zh: "币种", en: "Currencies" },
+  quotaPercentage: { zh: "额度百分比", en: "Quota percentage" },
+  notApplicable: { zh: "不适用", en: "Not applicable" },
+  apiAvailability: { zh: "API 调用可用性", en: "API availability" },
+  balanceSufficientValue: { zh: "余额充足", en: "Sufficient" },
+  balanceInsufficientValue: { zh: "余额不足", en: "Insufficient" },
+  balancesApartFromQuota: {
+    zh: "余额独立于配额窗口显示，不生成百分比。",
+    en: "Balances are shown apart from quota windows, without percentages.",
+  },
+  balanceComposition: { zh: "余额构成", en: "Balance composition" },
+  availableIncludesGranted: {
+    zh: "可用余额包含赠送与充值部分，不重复求和",
+    en: "Available includes granted and topped-up; not summed again",
+  },
+  percentagesNote: { zh: "百分比", en: "Percentages" },
+  balanceNotCreditQuota: {
+    zh: "余额不是积分配额，不生成百分比",
+    en: "A balance is not a credit quota; no percentages",
+  },
+  requestScope: { zh: "请求范围", en: "Request scope" },
+  getBalanceOnly: {
+    zh: "仅 GET 余额接口，不调用模型",
+    en: "GET balance endpoint only; no model calls",
+  },
+  selectWindow: { zh: "选择窗口", en: "Select window" },
+  limitLabel: { zh: "上限", en: "Limit" },
+  detailLoadError: { zh: "无法加载账户详情", en: "Could not load the account" },
+  accountNotFound: { zh: "账户不存在或已被移除", en: "Account not found" },
+  accountNotFoundBody: {
+    zh: "它可能已被移除。返回总览查看其余账户。",
+    en: "It may have been removed. Return to the overview to see the remaining accounts.",
+  },
+  backToDashboard: { zh: "返回仪表盘", en: "Back to dashboard" },
+  fundsAvailable: { zh: "余额可用", en: "Funds available" },
+  removeDangerHint: {
+    zh: "移除账户会删除本机快照与系统凭据库中的密钥引用；跨存储操作不具备原子性。",
+    en: "Removing the account deletes its local snapshot and the credential reference in the system credential store; cross-store removal is not atomic.",
+  },
+  evidenceDemo: { zh: "离线模拟数据", en: "Offline demo data" },
+  evidenceExperimental: {
+    zh: "Experimental · 实验性接入",
+    en: "Experimental integration",
+  },
+  evidenceVerified: { zh: "已通过只读验证", en: "Read-only verified" },
+  evidenceUnverified: {
+    zh: "未验证的只读接入",
+    en: "Read-only integration, unverified",
+  },
 } as const;
 
 export type SettingsSectionId = (typeof copy.settingsSections)[number]["id"];
@@ -691,3 +763,50 @@ export const trayEmptyBody: Pair = {
   zh: "在仪表盘中连接只读账户后，这里会显示快捷额度概览。",
   en: "Connect a read-only account from the dashboard to see a quick overview here.",
 };
+
+/* ---------- R2-account-detail helpers ---------- */
+
+/** Detail-page note word: "label · remaining|used" (views.js detail-note). */
+export function detailNoteLine(
+  label: string,
+  view: "remaining" | "used",
+  language: Language,
+): string {
+  return language === "zh"
+    ? `${label} · ${view === "remaining" ? "剩余" : "已用"}`
+    : `${label} · ${view === "remaining" ? "remaining" : "used"}`;
+}
+
+/** Window count meta ("N 个窗口" / "N windows"). */
+export function windowsCount(count: number, language: Language): string {
+  return language === "zh"
+    ? `${count} 个窗口`
+    : `${count} ${count === 1 ? "window" : "windows"}`;
+}
+
+/**
+ * Evidence status line for the detail page (views.js evidenceStatusLabel).
+ * Unverified tiers never claim read-only verification.
+ */
+export function evidenceText(
+  source: "demo" | "official_api",
+  status:
+    | "planned"
+    | "experimental"
+    | "verified"
+    | "unsupported"
+    | "disabled"
+    | undefined,
+  language: Language,
+): string {
+  if (source === "demo") return pick(copy.evidenceDemo, language);
+  if (status === "experimental")
+    return pick(copy.evidenceExperimental, language);
+  if (status === "verified") return pick(copy.evidenceVerified, language);
+  return pick(copy.evidenceUnverified, language);
+}
+
+/** Detail hero big amount for balance accounts: "CNY 49.5889" (unknown = —). */
+export function moneyText(amount: string | null, currency: string): string {
+  return amount === null ? "—" : `${currency} ${amount}`;
+}

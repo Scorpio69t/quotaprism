@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
+  AccountDetail,
   AccountSummary,
   AddAccountInput,
   Overview,
@@ -15,6 +16,8 @@ export const ipc = {
   refresh: () => invoke<void>("refresh"),
   listProviders: () => invoke<ProviderSummary[]>("list_providers"),
   listAccounts: () => invoke<AccountSummary[]>("list_accounts"),
+  getAccount: (accountId: string) =>
+    invoke<AccountDetail>("get_account", { accountId }),
   addAccount: (input: AddAccountInput) =>
     invoke<AccountSummary>("add_account", { input }),
   connectOpenRouter: (alias: string, apiKey: string) =>

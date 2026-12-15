@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ArrowLeft,
   Bell,
   Moon,
   Plus,
@@ -35,6 +36,9 @@ type TopBarProps = {
   hasDemo: boolean;
   hasReal: boolean;
   onAddAccount: () => void;
+  /** R2: account-detail mode — back button, identity context, refresh pill. */
+  detail?: { name: string; alias: string };
+  onBack?: () => void;
 };
 
 /**
@@ -60,6 +64,8 @@ export function TopBar({
   hasDemo,
   hasReal,
   onAddAccount,
+  detail,
+  onBack,
 }: TopBarProps) {
   // F8: one popover at a time — "search" | "bell" | null.
   const [openPopover, setOpenPopover] = useState<"search" | "bell" | null>(
@@ -71,7 +77,9 @@ export function TopBar({
     if (openPopover === "search") searchInputRef.current?.focus();
   }, [openPopover]);
 
-  const title = pick(shellTitles[view], language);
+  const title = detail
+    ? pick(copy.accountDetail, language)
+    : pick(shellTitles[view], language);
   const resolvedDark =
     theme === "dark" ||
     (theme === "system" &&
@@ -80,20 +88,36 @@ export function TopBar({
 
   return (
     <header className="topbar">
+      {detail && (
+        <button
+          type="button"
+          className="topbar-back"
+          aria-label={pick(copy.back, language)}
+          title={pick(copy.back, language)}
+          onClick={onBack}
+        >
+          <ArrowLeft size={17} aria-hidden="true" />
+        </button>
+      )}
       <div className="topbar-title">
         <h1>{title}</h1>
         <div className="topbar-sub">
-          <nav
-            className="breadcrumb"
-            aria-label={pick(copy.breadcrumb, language)}
-          >
-            {pick(copy.workspace, language)} <span aria-hidden="true">/</span>{" "}
-            <strong>{title}</strong>
-          </nav>
+          {/* detail mode keeps only the identity context (preview layout) */}
+          {!detail && (
+            <nav
+              className="breadcrumb"
+              aria-label={pick(copy.breadcrumb, language)}
+            >
+              {pick(copy.workspace, language)} <span aria-hidden="true">/</span>{" "}
+              <strong>{title}</strong>
+            </nav>
+          )}
           <span className="topbar-context">
-            {pick(shellContexts[view], language)}
+            {detail
+              ? `${detail.name} · ${detail.alias}`
+              : pick(shellContexts[view], language)}
           </span>
-          {hasDemo && (
+          {hasDemo && !detail && (
             <span className="chip">
               <Sparkles size={11} aria-hidden="true" />
               {hasReal
@@ -103,125 +127,154 @@ export function TopBar({
           )}
         </div>
       </div>
-      <div className="top-actions">
-        <Popover
-          label={pick(copy.search_accounts, language)}
-          open={openPopover === "search"}
-          onOpenChange={(open) => setOpenPopover(open ? "search" : null)}
-          trigger={
-            <button
-              type="button"
-              className={
-                openPopover === "search" ? "icon-btn active" : "icon-btn"
-              }
-              aria-label={pick(copy.search_accounts, language)}
-            >
-              <Search size={17} aria-hidden="true" />
-            </button>
-          }
-        >
-          <h3>{pick(copy.search_accounts, language)}</h3>
-          <div className="search-field">
-            <Search size={14} aria-hidden="true" />
-            <input
-              id="search-input"
-              ref={searchInputRef}
-              type="search"
-              placeholder={pick(copy.filter_by_name_alias_or_source, language)}
-              value={query}
-              autoComplete="off"
-              onChange={(event) => onQueryChange(event.target.value)}
-            />
-          </div>
-          <p className="search-hint">
-            {pick(copy.filters_account_cards_without_changing_sort, language)}
-          </p>
-        </Popover>
-        <Popover
-          label={pick(copy.notifications, language)}
-          open={openPopover === "bell"}
-          onOpenChange={(open) => setOpenPopover(open ? "bell" : null)}
-          trigger={
-            <button
-              type="button"
-              className={
-                openPopover === "bell" ? "icon-btn active" : "icon-btn"
-              }
-              aria-label={pick(copy.notifications, language)}
-              data-notify-trigger=""
-            >
-              <Bell size={17} aria-hidden="true" />
-              {lowAlerts.length > 0 && <span className="notify-dot" />}
-            </button>
-          }
-        >
-          <h3>{pick(copy.quota_alerts, language)}</h3>
-          {lowAlerts.length > 0 ? (
-            lowAlerts.map((alert) => (
-              <div className="notify-item" key={alert.accountId}>
-                <AlertTriangle size={16} aria-hidden="true" />
-                <div>
-                  <strong>{alert.title}</strong>
-                  <p>{alert.description}</p>
-                  <button
-                    type="button"
-                    className="notify-action"
-                    onClick={() => {
-                      setOpenPopover(null);
-                      onLocateAccount(alert.accountId);
-                    }}
-                  >
-                    {pick(copy.locate_account, language)}
-                  </button>
-                </div>
-              </div>
-            ))
-          ) : (
-            <p className="popover-text">
-              {pick(copy.no_quota_alerts_right_now, language)}
+      {detail ? (
+        <div className="top-actions">
+          <button
+            type="button"
+            className="icon-btn"
+            title={pick(copy.refreshNow, language)}
+            aria-label={pick(copy.refreshNow, language)}
+            disabled={refreshInFlight}
+            onClick={onRefresh}
+          >
+            <RefreshCw size={17} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={refreshInFlight}
+            onClick={onRefresh}
+          >
+            <RefreshCw size={15} aria-hidden="true" />
+            {refreshInFlight
+              ? pick(copy.refreshingNow, language)
+              : pick(copy.refreshNow, language)}
+          </button>
+        </div>
+      ) : (
+        <div className="top-actions">
+          <Popover
+            label={pick(copy.search_accounts, language)}
+            open={openPopover === "search"}
+            onOpenChange={(open) => setOpenPopover(open ? "search" : null)}
+            trigger={
+              <button
+                type="button"
+                className={
+                  openPopover === "search" ? "icon-btn active" : "icon-btn"
+                }
+                aria-label={pick(copy.search_accounts, language)}
+              >
+                <Search size={17} aria-hidden="true" />
+              </button>
+            }
+          >
+            <h3>{pick(copy.search_accounts, language)}</h3>
+            <div className="search-field">
+              <Search size={14} aria-hidden="true" />
+              <input
+                id="search-input"
+                ref={searchInputRef}
+                type="search"
+                placeholder={pick(
+                  copy.filter_by_name_alias_or_source,
+                  language,
+                )}
+                value={query}
+                autoComplete="off"
+                onChange={(event) => onQueryChange(event.target.value)}
+              />
+            </div>
+            <p className="search-hint">
+              {pick(copy.filters_account_cards_without_changing_sort, language)}
             </p>
-          )}
-        </Popover>
-        <button
-          type="button"
-          className="icon-btn"
-          title={
-            hasReal
-              ? pick(copy.refresh_accounts, language)
-              : pick(copy.refresh_demo, language)
-          }
-          aria-label={
-            hasReal
-              ? pick(copy.refresh_accounts, language)
-              : pick(copy.refresh_demo, language)
-          }
-          disabled={refreshInFlight}
-          onClick={onRefresh}
-        >
-          <RefreshCw size={17} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          className="icon-btn"
-          title={pick(copy.toggle_theme, language)}
-          aria-label={pick(copy.toggle_theme, language)}
-          onClick={onToggleTheme}
-        >
-          {resolvedDark ? (
-            <Sun size={17} aria-hidden="true" />
-          ) : (
-            <Moon size={17} aria-hidden="true" />
-          )}
-        </button>
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={onAddAccount}
-        >
-          <Plus size={15} aria-hidden="true" />
-          {pick(copy.addAccount, language)}
-        </button>
-      </div>
+          </Popover>
+          <Popover
+            label={pick(copy.notifications, language)}
+            open={openPopover === "bell"}
+            onOpenChange={(open) => setOpenPopover(open ? "bell" : null)}
+            trigger={
+              <button
+                type="button"
+                className={
+                  openPopover === "bell" ? "icon-btn active" : "icon-btn"
+                }
+                aria-label={pick(copy.notifications, language)}
+                data-notify-trigger=""
+              >
+                <Bell size={17} aria-hidden="true" />
+                {lowAlerts.length > 0 && <span className="notify-dot" />}
+              </button>
+            }
+          >
+            <h3>{pick(copy.quota_alerts, language)}</h3>
+            {lowAlerts.length > 0 ? (
+              lowAlerts.map((alert) => (
+                <div className="notify-item" key={alert.accountId}>
+                  <AlertTriangle size={16} aria-hidden="true" />
+                  <div>
+                    <strong>{alert.title}</strong>
+                    <p>{alert.description}</p>
+                    <button
+                      type="button"
+                      className="notify-action"
+                      onClick={() => {
+                        setOpenPopover(null);
+                        onLocateAccount(alert.accountId);
+                      }}
+                    >
+                      {pick(copy.locate_account, language)}
+                    </button>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <p className="popover-text">
+                {pick(copy.no_quota_alerts_right_now, language)}
+              </p>
+            )}
+          </Popover>
+          <button
+            type="button"
+            className="icon-btn"
+            title={
+              hasReal
+                ? pick(copy.refresh_accounts, language)
+                : pick(copy.refresh_demo, language)
+            }
+            aria-label={
+              hasReal
+                ? pick(copy.refresh_accounts, language)
+                : pick(copy.refresh_demo, language)
+            }
+            disabled={refreshInFlight}
+            onClick={onRefresh}
+          >
+            <RefreshCw size={17} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            title={pick(copy.toggle_theme, language)}
+            aria-label={pick(copy.toggle_theme, language)}
+            onClick={onToggleTheme}
+          >
+            {resolvedDark ? (
+              <Sun size={17} aria-hidden="true" />
+            ) : (
+              <Moon size={17} aria-hidden="true" />
+            )}
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={onAddAccount}
+          >
+            <Plus size={15} aria-hidden="true" />
+            {pick(copy.addAccount, language)}
+          </button>
+        </div>
+      )}
     </header>
   );
 }

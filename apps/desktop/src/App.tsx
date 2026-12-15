@@ -47,6 +47,7 @@ import { Toast, type ToastItem } from "./components/Toast";
 import { Banner, bannerToneFor } from "./components/Banner";
 import { Skeleton } from "./components/Skeleton";
 import { TrayPanel } from "./components/TrayPanel";
+import { AccountDetailPage } from "./components/AccountDetailPage";
 
 const panel = new URLSearchParams(window.location.search).has("panel");
 
@@ -209,6 +210,7 @@ type OverviewBodyProps = {
   onAddAccount: () => void;
   onOpenTray: () => void;
   onOpenSettings: () => void;
+  onOpenDetail: (accountId: string) => void;
   onToast: (message: string) => void;
   deepSeekTrigger: React.RefObject<HTMLButtonElement | null>;
   openRouterTrigger: React.RefObject<HTMLButtonElement | null>;
@@ -275,6 +277,7 @@ function OverviewBody({
   onAddAccount,
   onOpenTray,
   onOpenSettings,
+  onOpenDetail,
   onToast,
   deepSeekTrigger,
   openRouterTrigger,
@@ -378,6 +381,7 @@ function OverviewBody({
         markClassFor={markClassFor}
         removable={!panel}
         onRemoved={onReload}
+        onOpenDetail={onOpenDetail}
         status={
           <>
             <span
@@ -489,7 +493,9 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [pinned, setPinned] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [view, setView] = useState<ShellView>("overview");
+  // in-memory route: "account/detail" carries the detail page (no URL routing)
+  const [view, setView] = useState<ShellView | "account/detail">("overview");
+  const [detailAccountId, setDetailAccountId] = useState<string | null>(null);
   const [settingsSection, setSettingsSection] = useState("general");
   const [query, setQuery] = useState("");
   const [providerIdByAccount, setProviderIdByAccount] = useState<
@@ -745,6 +751,15 @@ export function App() {
     document.querySelector<HTMLElement>("[data-notify-trigger]")?.focus();
   }, [pendingLocate, pushToast, language]);
 
+  const openDetail = (accountId: string) => {
+    setDetailAccountId(accountId);
+    setView("account/detail");
+  };
+  const closeDetail = () => {
+    setDetailAccountId(null);
+    setView("overview");
+  };
+
   const openConnect = (provider: ConnectProviderId | null) => {
     setShowConnect(provider);
     setView("connect");
@@ -802,6 +817,7 @@ export function App() {
       onAddAccount={() => openConnect(null)}
       onOpenTray={() => setView("tray")}
       onOpenSettings={() => setView("settings")}
+      onOpenDetail={openDetail}
       onToast={pushToast}
       deepSeekTrigger={deepSeekTrigger}
       openRouterTrigger={openRouterTrigger}
@@ -849,15 +865,31 @@ export function App() {
       <div className="stage">
         <div className="app-window">
           <IconRail
-            view={view}
+            view={view === "account/detail" ? "overview" : view}
             onViewChange={setView}
             language={language}
             onToast={pushToast}
           />
           <div className="workspace">
             <TopBar
-              view={view}
+              view={view === "account/detail" ? "overview" : view}
               language={language}
+              detail={
+                view === "account/detail" && detailAccountId
+                  ? (() => {
+                      const account = overview?.accounts.find(
+                        (item) => item.accountId === detailAccountId,
+                      );
+                      return account
+                        ? {
+                            name: account.providerName,
+                            alias: account.alias,
+                          }
+                        : undefined;
+                    })()
+                  : undefined
+              }
+              onBack={closeDetail}
               theme={theme}
               onToggleTheme={toggleTheme}
               query={query}
@@ -872,6 +904,18 @@ export function App() {
             />
             <main className="content">
               <div className="content-scroll">
+                {view === "account/detail" &&
+                  (detailAccountId ? (
+                    <AccountDetailPage
+                      accountId={detailAccountId}
+                      language={language}
+                      view={quotaView}
+                      refreshStatus={refreshStatus}
+                      onRefresh={() => void action(ipc.refresh)}
+                      onBack={closeDetail}
+                      onChanged={() => load()}
+                    />
+                  ) : null)}
                 {view === "overview" && overviewBody}
                 {view === "connect" &&
                   (showConnect ? (

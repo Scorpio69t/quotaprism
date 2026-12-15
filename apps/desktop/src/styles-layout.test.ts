@@ -99,6 +99,90 @@ test("F13: at 1240px the value column merges into the quota line", () => {
   expect(wide.get("display")).toBe("none");
 });
 
+/**
+ * Source-ordered `display` rules for a target class, with cascade context
+ * (R2 review lock: the F13 media-block check alone cannot see a later
+ * unconditional rule overriding it — the effective value must be computed).
+ */
+type DisplayRule = {
+  selector: string;
+  display: string;
+  spec: number;
+  order: number;
+  maxWidth: number | null;
+};
+
+function displayRulesFor(css: string, target: string): DisplayRule[] {
+  const noComments = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const out: DisplayRule[] = [];
+  let order = 0;
+  const process = (text: string, maxWidth: number | null): void => {
+    let i = 0;
+    while (i < text.length) {
+      const open = text.indexOf("{", i);
+      if (open === -1) break;
+      const selector = normalize(text.slice(i, open));
+      let depth = 1;
+      let j = open + 1;
+      while (j < text.length && depth > 0) {
+        const ch = text[j];
+        if (ch === "{") depth += 1;
+        else if (ch === "}") depth -= 1;
+        j += 1;
+      }
+      const body = text.slice(open + 1, j - 1);
+      if (selector.startsWith("@")) {
+        const width = /max-width:\s*(\d+)px/.exec(selector);
+        process(body, width ? Number(width[1]) : maxWidth);
+      } else if (selector) {
+        for (const part of selector.split(",").map(normalize)) {
+          if (!part || !new RegExp(`\\.${target}\\b`).test(part)) continue;
+          const display = /display:\s*([^;]+);/.exec(body);
+          if (display) {
+            out.push({
+              selector: part,
+              display: normalize(display[1]),
+              spec: (part.match(/[.:#\[]/g) ?? []).length,
+              order: (order += 1),
+              maxWidth,
+            });
+          }
+        }
+      }
+      i = j;
+    }
+  };
+  process(noComments, null);
+  return out;
+}
+
+function effectiveDisplay(rules: DisplayRule[], width: number): string | null {
+  let winner: DisplayRule | null = null;
+  for (const rule of rules) {
+    if (rule.maxWidth !== null && width > rule.maxWidth) continue;
+    if (
+      !winner ||
+      rule.spec > winner.spec ||
+      (rule.spec === winner.spec && rule.order > winner.order)
+    ) {
+      winner = rule;
+    }
+  }
+  return winner?.display ?? null;
+}
+
+test("F13/R2: the arrow column hides at <=1240px by cascade, not by source order", () => {
+  // the R2 review finding: an unconditional .row-go rule placed after the
+  // 1240px media block resurrects the button at compact sizes — the effective
+  // (specificity + source order) value is what the browser applies
+  const rules = displayRulesFor(appCss, "row-go");
+  expect(rules.length).toBeGreaterThan(0);
+  expect(effectiveDisplay(rules, 1200)).toBe("none");
+  expect(effectiveDisplay(rules, 1240)).toBe("none");
+  // wide sizes show the standalone arrow entry
+  expect(effectiveDisplay(rules, 1440)).toBe("grid");
+});
+
 test("F23: value text never stacks per character and the meter track keeps its width", () => {
   expect(appCss).not.toMatch(/overflow-wrap:\s*anywhere/);
   const sub = parseDeclarations(blocks.get(".q-sub-text") ?? "");

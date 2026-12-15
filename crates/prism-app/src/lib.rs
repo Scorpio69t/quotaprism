@@ -1,7 +1,7 @@
 use chrono::Utc;
 use prism_core::{
-    AccountSummary, AddAccountInput, Overview, ProviderSummary, PublicError, RefreshStatus,
-    SourceKind, UpdateAccountInput,
+    AccountDetail, AccountSummary, AddAccountInput, Overview, ProviderSummary, PublicError,
+    RefreshStatus, SourceKind, UpdateAccountInput,
 };
 use prism_providers::{
     CredentialedQuotaProvider, DeepSeekProvider, OpenRouterProvider, ProviderRegistry,
@@ -350,6 +350,37 @@ impl AccountService {
             .map_err(storage_public_error)?
             .map(to_account_summary)
             .ok_or_else(|| account_not_found(account_id))
+    }
+
+    /// Single-account read model for the detail page (R2-account-detail).
+    ///
+    /// Returns `account_not_found` when the id is unknown. The summary is the
+    /// same `AccountSummary` `list_accounts` exposes (credentialRef is a
+    /// non-sensitive reference); the snapshot is whatever is stored — `None`
+    /// before the first successful refresh — and the evidence comes from the
+    /// provider registry by provider id. No secret material is involved.
+    pub fn get_account(&self, account_id: &str) -> Result<AccountDetail, PublicError> {
+        let store = self.store.lock().map_err(lock_error)?;
+        let stored = store
+            .get_stored_account(account_id)
+            .map_err(storage_public_error)?
+            .ok_or_else(|| account_not_found(account_id))?;
+        let snapshot = store
+            .get_account(account_id)
+            .map_err(storage_public_error)?
+            .map(|account| account.snapshot);
+        drop(store);
+        let evidence = self
+            .providers
+            .summaries()
+            .into_iter()
+            .find(|provider| provider.id == stored.provider_id)
+            .map(|provider| provider.evidence);
+        Ok(AccountDetail {
+            summary: to_account_summary(stored),
+            snapshot,
+            evidence,
+        })
     }
 
     pub fn remove_account(&self, account_id: &str) -> Result<bool, PublicError> {
@@ -1147,5 +1178,71 @@ mod tests {
             secrets.get(&reference),
             Err(prism_security::SecretError::NotFound)
         ));
+    }
+
+    #[test]
+    fn get_account_returns_summary_snapshot_and_evidence() {
+        let secrets = Arc::new(MockSecretStore::new());
+        let service = AccountService::open_in_memory(secrets).unwrap();
+        // an overview load seeds the demo fixtures and their snapshots
+        service.get_overview().unwrap();
+
+        let detail = service.get_account("demo-1").unwrap();
+        assert_eq!(detail.summary.account_id, "demo-1");
+        assert_eq!(detail.summary.provider_id, "demo");
+        assert!(detail.summary.enabled);
+        let snapshot = detail.snapshot.expect("demo account carries a snapshot");
+        assert!(matches!(snapshot.source, SourceKind::Demo));
+        let evidence = detail.evidence.expect("demo provider has evidence");
+        assert!(matches!(
+            evidence.status,
+            prism_core::ProviderEvidenceStatus::Verified
+        ));
+    }
+
+    #[test]
+    fn get_account_reports_unknown_ids_as_account_not_found() {
+        let secrets = Arc::new(MockSecretStore::new());
+        let service = AccountService::open_in_memory(secrets).unwrap();
+        let error = service.get_account("account-missing").unwrap_err();
+        assert_eq!(error.code, "account_not_found");
+    }
+
+    #[test]
+    fn get_account_reports_a_missing_snapshot_before_first_refresh() {
+        let secrets = Arc::new(MockSecretStore::new());
+        let service = AccountService::open_in_memory(secrets).unwrap();
+        let account = service
+            .add_account(AddAccountInput {
+                provider_id: "demo".into(),
+                alias: "Manual".into(),
+            })
+            .unwrap();
+
+        let detail = service.get_account(&account.account_id).unwrap();
+        assert_eq!(detail.summary.alias, "Manual");
+        // nothing has refreshed yet — the snapshot is honestly absent, not zeroed
+        assert!(detail.snapshot.is_none());
+        assert!(detail.evidence.is_some());
+    }
+
+    #[test]
+    fn get_account_exposes_only_the_credential_reference() {
+        let secrets = Arc::new(MockSecretStore::new());
+        let provider = Arc::new(FakeProvider::new(vec![Ok(snapshot("68.0"))]));
+        let service = test_service(secrets, provider);
+        let account = service
+            .connect_openrouter("Personal".into(), "synthetic-private-key".into())
+            .unwrap();
+
+        let detail = service.get_account(&account.account_id).unwrap();
+        // the only credential-shaped field is the non-sensitive reference that
+        // list_accounts already exposes — never the key itself
+        assert_eq!(detail.summary.credential_ref, account.credential_ref);
+        assert_eq!(
+            detail.summary.credential_ref.as_deref(),
+            Some(format!("account:{}", account.account_id).as_str())
+        );
+        assert!(detail.snapshot.is_some());
     }
 }

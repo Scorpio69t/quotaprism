@@ -11,6 +11,7 @@ export type BalanceKind = "total" | "granted" | "topped_up";
 export type PublicError = { code: string, message: string, };
 export type ProviderSummary = { id: string, name: string, description: string, quotaRead: boolean, balanceRead: boolean, demo: boolean, evidence: ProviderEvidence, };
 export type AccountSummary = { accountId: string, providerId: string, providerName: string, alias: string, credentialRef: string | null, enabled: boolean, createdAt: string, };
+export type AccountDetail = { summary: AccountSummary, snapshot: QuotaSnapshot | null, evidence: ProviderEvidence | null, };
 export type AddAccountInput = { providerId: string, alias: string, };
 export type UpdateAccountInput = { alias: string | null, enabled: boolean | null, };
 export type ProviderMetadata = { id: string, name: string, description: string, demo: boolean, evidence: ProviderEvidence, };

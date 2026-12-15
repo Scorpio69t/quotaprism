@@ -30,6 +30,7 @@ type AccountListProps = {
   markClassFor: (account: AccountSnapshot) => string;
   removable: boolean;
   onRemoved: () => void | Promise<void>;
+  onOpenDetail: (accountId: string) => void;
   /** Live status line (awaiting data / needs attention / …). */
   status: ReactNode;
 };
@@ -55,6 +56,7 @@ export function AccountList({
   markClassFor,
   removable,
   onRemoved,
+  onOpenDetail,
   status,
 }: AccountListProps) {
   return (
@@ -123,6 +125,7 @@ export function AccountList({
               markClass={markClassFor(account)}
               removable={removable}
               onRemoved={onRemoved}
+              onOpenDetail={() => onOpenDetail(account.accountId)}
             />
           ))
         )}
