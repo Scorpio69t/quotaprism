@@ -1,7 +1,7 @@
 import { Search, SlidersHorizontal, X } from "lucide-react";
 import type { ReactNode } from "react";
 import type { AccountSnapshot } from "../generated/types";
-import { t, type Language } from "../i18n";
+import { copy, pick, type Language } from "../i18n";
 import type { EvidenceStatus, QuotaView, ValueStrings } from "../accountStatus";
 import { AccountRow } from "./AccountRow";
 
@@ -64,16 +64,10 @@ export function AccountList({
       <div className="section-heading">
         <div>
           <h2>
-            {t(language, "账户", "Accounts")}{" "}
+            {pick(copy.accounts, language)}{" "}
             <span className="count-badge">{total}</span>
           </h2>
-          <p>
-            {t(
-              language,
-              "把所有限制集中在一处",
-              "All your limits, in one place",
-            )}
-          </p>
+          <p>{pick(copy.all_your_limits_in_one_place, language)}</p>
         </div>
         <div className="section-status" role="status" aria-live="polite">
           {status}
@@ -85,7 +79,7 @@ export function AccountList({
             <button
               type="button"
               className="chip brand"
-              title={t(language, "清除筛选", "Clear filter")}
+              title={pick(copy.clear_filter, language)}
               onClick={onClearQuery}
             >
               <Search size={11} aria-hidden="true" />
@@ -97,7 +91,7 @@ export function AccountList({
         <label className="select-pill">
           <SlidersHorizontal size={14} aria-hidden="true" />
           <select
-            aria-label={t(language, "账户排序", "Sort accounts")}
+            aria-label={pick(copy.sort_accounts, language)}
             value={accountSort}
             onChange={(event) => {
               const value = event.target.value;
@@ -107,10 +101,10 @@ export function AccountList({
             }}
           >
             <option value="default">
-              {t(language, "默认顺序", "Default order")}
+              {pick(copy.default_order, language)}
             </option>
             <option value="lowest">
-              {t(language, "最低剩余优先", "Lowest remaining first")}
+              {pick(copy.lowest_remaining_first, language)}
             </option>
           </select>
           <span className="chev">▾</span>

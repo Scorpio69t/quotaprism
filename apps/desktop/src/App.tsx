@@ -16,7 +16,17 @@ import type {
 import { ConnectProvider } from "./ConnectProvider";
 import type { ConnectProviderId } from "./ConnectProvider";
 import { ipc } from "./ipc";
-import { localeFor, type Language } from "./i18n";
+import {
+  copy,
+  isZh,
+  localeFor,
+  lowWindowAlert,
+  needsAttention,
+  pick,
+  rowCopy,
+  type Copy,
+  type Language,
+} from "./i18n";
 import {
   accountStatus,
   evidenceStatusFor,
@@ -35,76 +45,11 @@ import { Toast, type ToastItem } from "./components/Toast";
 import { Banner, bannerToneFor } from "./components/Banner";
 import { Skeleton } from "./components/Skeleton";
 import { TrayPanel } from "./components/TrayPanel";
-import { copy, pick } from "./i18n";
 
 const panel = new URLSearchParams(window.location.search).has("panel");
 
 type AccountSort = "default" | "lowest";
 type ThemePreference = "system" | "light" | "dark";
-
-type Copy = {
-  remaining: string;
-  used: string;
-  remainingUnavailable: string;
-  usedUnavailable: string;
-  lowRemaining: string;
-  nextRecovery: string;
-  resets: string;
-  balance: string;
-  source: string;
-  simulatedDemo: string;
-  rolling: string;
-  fixedPeriod: string;
-  periodUnavailable: string;
-  simulatedData: string;
-  updated: string;
-  emptyTitle: string;
-  emptyDescription: string;
-  reloadDemo: string;
-};
-
-const rowCopy: Record<Language, Copy> = {
-  en: {
-    remaining: "Remaining",
-    used: "Used",
-    remainingUnavailable: "Remaining amount unavailable",
-    usedUnavailable: "Used amount unavailable",
-    lowRemaining: "Low remaining",
-    nextRecovery: "Next recovery",
-    resets: "Resets",
-    balance: "Balance",
-    source: "Source",
-    simulatedDemo: "Simulated demo",
-    rolling: "Rolling",
-    fixedPeriod: "Fixed period",
-    periodUnavailable: "Period unavailable",
-    simulatedData: "Simulated data",
-    updated: "Updated",
-    emptyTitle: "No accounts to show",
-    emptyDescription: "Reload accounts or connect a provider account.",
-    reloadDemo: "Reload accounts",
-  },
-  zh: {
-    remaining: "剩余",
-    used: "已用",
-    remainingUnavailable: "剩余数量不可用",
-    usedUnavailable: "已用数量不可用",
-    lowRemaining: "剩余偏低",
-    nextRecovery: "下次恢复",
-    resets: "重置",
-    balance: "余额",
-    source: "来源",
-    simulatedDemo: "模拟演示",
-    rolling: "滚动周期",
-    fixedPeriod: "固定周期",
-    periodUnavailable: "周期不可用",
-    simulatedData: "模拟数据",
-    updated: "更新于",
-    emptyTitle: "没有可显示的账户",
-    emptyDescription: "重新加载账户，或连接供应商账户。",
-    reloadDemo: "重新加载账户",
-  },
-};
 
 function message(error: unknown): string {
   if (
@@ -144,8 +89,8 @@ export function filterAccounts(
   return accounts.filter((account) => {
     const isDemo = account.snapshot.source === "demo";
     const sourceText = isDemo
-      ? `demo ${language === "zh" ? "模拟数据 模拟演示 演示" : "simulated data simulated demo"}`
-      : `official ${language === "zh" ? "官方 API 实验性" : "official api experimental"}`;
+      ? `demo ${pick(copy.simulated_data_simulated_demo, language)}`
+      : `official ${pick(copy.official_api_experimental, language)}`;
     return `${account.providerName} ${account.alias} ${sourceText}`
       .toLowerCase()
       .includes(needle);
@@ -175,10 +120,7 @@ function lowAlertsFor(
       alerts.push({
         accountId: account.accountId,
         title,
-        description:
-          language === "zh"
-            ? "余额不足以调用 API"
-            : "Balance insufficient for API calls",
+        description: pick(copy.balance_insufficient_for_api_calls, language),
       });
       continue;
     }
@@ -191,10 +133,7 @@ function lowAlertsFor(
     alerts.push({
       accountId: account.accountId,
       title,
-      description:
-        language === "zh"
-          ? `剩余 ${percent}%，低于 15% 预警阈值。`
-          : `${percent}% remaining, below the 15% threshold.`,
+      description: lowWindowAlert(percent, language),
     });
   }
   return alerts;
@@ -252,7 +191,7 @@ function ConnectTriggers({
         className="connect-trigger"
         onClick={() => onConnect("deepseek")}
       >
-        {language === "zh" ? "连接 DeepSeek" : "Connect DeepSeek"}
+        {pick(copy.connect_deepseek, language)}
       </button>
       <button
         ref={openRouterTrigger}
@@ -260,7 +199,7 @@ function ConnectTriggers({
         className="connect-trigger"
         onClick={() => onConnect("openrouter")}
       >
-        {language === "zh" ? "连接 OpenRouter" : "Connect OpenRouter"}
+        {pick(copy.connect_openrouter, language)}
       </button>
     </div>
   );
@@ -306,25 +245,20 @@ function OverviewBody({
         <div>
           <div className="eyebrow">
             <span className="status-dot" />{" "}
-            {language === "zh" ? "本地总览" : "LOCAL OVERVIEW"}
+            {pick(copy.local_overview, language)}
           </div>
           <h2>
             {panel
-              ? language === "zh"
-                ? "你的额度"
-                : "Your quotas"
-              : language === "zh"
-                ? "更清晰地查看额度。"
-                : "A clearer view of your quotas."}
+              ? pick(copy.your_quotas, language)
+              : pick(copy.a_clearer_view_of_your_quotas, language)}
           </h2>
           <p>
             {panel
-              ? language === "zh"
-                ? "一目了然的使用情况。"
-                : "Your usage, at a glance."
-              : language === "zh"
-                ? "让下一个创意多一点把握。"
-                : "A little more clarity for your next big idea."}
+              ? pick(copy.your_usage_at_a_glance, language)
+              : pick(
+                  copy.a_little_more_clarity_for_your_next_big_idea,
+                  language,
+                )}
           </p>
         </div>
         {!panel && (
@@ -339,32 +273,23 @@ function OverviewBody({
           <span>
             {hasReal ? (
               <>
-                <strong>
-                  {language === "zh" ? "包含演示数据。" : "Includes demo data."}
-                </strong>{" "}
-                {language === "zh"
-                  ? "Demo 账户为模拟数据；已连接账户来自官方 API。"
-                  : "Demo accounts are simulated; connected accounts use the official API."}
+                <strong>{pick(copy.includes_demo_data, language)}</strong>{" "}
+                {pick(
+                  copy.demo_accounts_are_simulated_connected_accoun,
+                  language,
+                )}
               </>
             ) : panel ? (
               <>
-                <strong>
-                  {language === "zh" ? "演示数据。" : "Demo data."}
-                </strong>{" "}
-                {language === "zh"
-                  ? "所有账户和值均为模拟数据。"
-                  : "All accounts and values are simulated."}
+                <strong>{pick(copy.demo_data, language)}</strong>{" "}
+                {pick(copy.all_accounts_and_values_are_simulated, language)}
               </>
             ) : (
               <>
                 <strong>
-                  {language === "zh"
-                    ? "你正在查看演示数据。"
-                    : "You're exploring with demo data."}
+                  {pick(copy.you_re_exploring_with_demo_data, language)}
                 </strong>{" "}
-                {language === "zh"
-                  ? "这些账户和值均为模拟数据。"
-                  : "These accounts and values are simulated."}
+                {pick(copy.these_accounts_and_values_are_simulated, language)}
               </>
             )}
           </span>
@@ -428,28 +353,16 @@ function OverviewBody({
               }
             />{" "}
             {refreshStatus?.inFlight
-              ? language === "zh"
-                ? "正在刷新账户…"
-                : "Refreshing accounts…"
+              ? pick(copy.refreshing_accounts, language)
               : lowCount === null
-                ? language === "zh"
-                  ? "等待数据"
-                  : "Awaiting data"
+                ? pick(copy.awaiting_data, language)
                 : !hasPercentage
-                  ? language === "zh"
-                    ? "未报告百分比"
-                    : "No percentage reported"
+                  ? pick(copy.no_percentage_reported, language)
                   : lowCount > 0
-                    ? language === "zh"
-                      ? `${lowCount} 项需要关注`
-                      : `${lowCount} needs attention`
+                    ? needsAttention(lowCount ?? 0, language)
                     : hasUnknownPercentage
-                      ? language === "zh"
-                        ? "部分百分比不可用"
-                        : "Some percentages unavailable"
-                      : language === "zh"
-                        ? "未报告低额度"
-                        : "No low limits reported"}
+                      ? pick(copy.some_percentages_unavailable, language)
+                      : pick(copy.no_low_limits_reported, language)}
           </>
         }
       />
@@ -492,17 +405,12 @@ function OverviewBody({
         <div className="footnote">
           <ShieldCheck size={15} />{" "}
           {hasReal
-            ? language === "zh"
-              ? "已连接账户仅向官方 API 请求数据。"
-              : "Connected accounts request data from the official API only."
-            : language === "zh"
-              ? "此演示无需凭据或网络连接。"
-              : "No credentials or network connection needed for this demo."}{" "}
-          <span>
-            {language === "zh"
-              ? "为安心使用而设计。"
-              : "Built for a little peace of mind."}
-          </span>
+            ? pick(copy.connected_accounts_request_data_from_the_off, language)
+            : pick(
+                copy.no_credentials_or_network_connection_needed_,
+                language,
+              )}{" "}
+          <span>{pick(copy.built_for_a_little_peace_of_mind, language)}</span>
         </div>
       )}
     </>
@@ -1035,7 +943,7 @@ export function App() {
                                 <input
                                   type="radio"
                                   name="settings-language"
-                                  checked={language === "en"}
+                                  checked={!isZh(language)}
                                   onChange={() => onLanguageChange("en")}
                                 />
                                 <span>{pick(copy.english, language)}</span>
@@ -1044,7 +952,7 @@ export function App() {
                                 <input
                                   type="radio"
                                   name="settings-language"
-                                  checked={language === "zh"}
+                                  checked={isZh(language)}
                                   onChange={() => onLanguageChange("zh")}
                                 />
                                 <span>{pick(copy.chinese, language)}</span>
@@ -1101,7 +1009,7 @@ export function App() {
           </div>
           <div className="corner-detail" aria-hidden="true">
             <ArrowDownRight size={14} />{" "}
-            {language === "zh" ? "你的空间，你的数据" : "YOUR SPACE, YOUR DATA"}
+            {pick(copy.your_space_your_data, language)}
           </div>
         </div>
       </div>

@@ -2,7 +2,7 @@ import { Fragment, useState } from "react";
 import { ChevronRight, Clock } from "lucide-react";
 import type { AccountSnapshot, QuotaWindow } from "../generated/types";
 import { ipc } from "../ipc";
-import { t, type Language } from "../i18n";
+import { copy, localeFor, pick, type Language } from "../i18n";
 import { Modal } from "./Modal";
 import {
   accountStatus,
@@ -18,7 +18,7 @@ import {
 } from "../accountStatus";
 
 function localTime(value: string, language: Language): string {
-  return new Intl.DateTimeFormat(language === "zh" ? "zh-CN" : "en-US", {
+  return new Intl.DateTimeFormat(localeFor(language), {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(value));
@@ -30,7 +30,7 @@ function periodText(
   strings: { rolling: string; fixedPeriod: string; periodUnavailable: string },
 ): string {
   if (quota.period.kind === "rolling")
-    return `${strings.rolling} · ${quota.period.seconds}${language === "zh" ? " 秒" : " seconds"}`;
+    return `${strings.rolling} · ${quota.period.seconds}${pick(copy.seconds, language)}`;
   if (quota.period.kind === "fixed") return strings.fixedPeriod;
   return strings.periodUnavailable;
 }
@@ -108,12 +108,8 @@ export function AccountRow({
         reason.code === "event_error";
       setRemoveError(
         eventError
-          ? language === "zh"
-            ? "账户已删除，但窗口未能更新，请重新加载。"
-            : "Account removed, but the window could not update. Reload it."
-          : language === "zh"
-            ? "无法完整删除账户，请检查系统凭据库后重试。"
-            : "Could not fully remove the account. Check your system credential store and retry.",
+          ? pick(copy.account_removed_but_the_window_could_not_upd, language)
+          : pick(copy.could_not_fully_remove_the_account_check_you, language),
       );
     } finally {
       setRemoving(false);
@@ -130,8 +126,14 @@ export function AccountRow({
         className="provider-toggle"
         aria-expanded={expanded}
         aria-controls={detailsId}
-        aria-label={`${expanded ? (language === "zh" ? "隐藏" : "Hide") : language === "zh" ? "显示" : "Show"} ${language === "zh" ? "详情：" : "details for"} ${account.providerName}, ${account.alias}`}
+        aria-label={`${expanded ? pick(copy.hide, language) : pick(copy.show, language)} ${pick(copy.details_for, language)} ${account.providerName}, ${account.alias}`}
         onClick={() => setExpanded(!expanded)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            setExpanded((open) => !open);
+          }
+        }}
       >
         <span className="row-grid">
           <span
@@ -181,16 +183,10 @@ export function AccountRow({
                         {" "}
                         ·{" "}
                         {window.period.kind === "rolling"
-                          ? language === "zh"
-                            ? "滚动"
-                            : "Rolling"
+                          ? pick(copy.rolling, language)
                           : window.period.kind === "fixed"
-                            ? language === "zh"
-                              ? "固定"
-                              : "Fixed"
-                            : language === "zh"
-                              ? "未知"
-                              : "Unknown"}
+                            ? pick(copy.fixed, language)
+                            : pick(copy.unknown, language)}
                       </span>
                       {/* per-window percent; the primary's duplicate .row-big is
                           split spans so this stays the only exact "N%" node */}
@@ -285,8 +281,7 @@ export function AccountRow({
               </span>
               <strong>
                 {balance.currency}{" "}
-                {balance.amount ??
-                  (language === "zh" ? "未报告" : "Not reported")}
+                {balance.amount ?? pick(copy.notReported, language)}
               </strong>
             </div>
           ))}
@@ -301,14 +296,10 @@ export function AccountRow({
           }
         >
           {account.snapshot.balanceSufficient
-            ? language === "zh"
-              ? "余额足以调用 API"
-              : "Balance sufficient for API calls"
-            : language === "zh"
-              ? "余额不足以调用 API"
-              : "Balance insufficient for API calls"}
+            ? pick(copy.balance_sufficient_for_api_calls, language)
+            : pick(copy.balance_insufficient_for_api_calls, language)}
           {account.snapshot.balances.length === 0 &&
-            (language === "zh" ? " · 未报告余额" : " · No balance reported")}
+            pick(copy.no_balance_reported, language)}
         </p>
       )}
 
@@ -351,7 +342,7 @@ export function AccountRow({
             className="remove-button"
             onClick={() => setConfirming(true)}
           >
-            {language === "zh" ? "删除账户" : "Remove account"}
+            {pick(copy.remove_account_2, language)}
           </button>
           {removeError && !confirming && (
             <p className="connect-error" role="alert">
@@ -362,21 +353,19 @@ export function AccountRow({
       )}
       <Modal
         open={confirming}
-        label={t(language, "移除账户", "Remove account")}
+        label={pick(copy.remove_account, language)}
         labelledBy={`remove-title-${account.accountId}`}
         onClose={() => setConfirming(false)}
       >
         {/* prototype views.js:1327-1331 — named heading + the account identity
             so a mis-click can be caught before the wrong account is removed */}
         <h3 id={`remove-title-${account.accountId}`}>
-          {t(language, "移除账户", "Remove account")}
+          {pick(copy.remove_account, language)}
         </h3>
         <p>
-          {language === "zh" ? "确定移除 “" : "Remove “"}
+          {pick(copy.remove, language)}
           <strong>{`${account.providerName} · ${account.alias}`}</strong>
-          {language === "zh"
-            ? "” 吗？本地快照会被删除，系统凭据库中的密钥也会一并移除。"
-            : "”? Its local snapshot and the key in the system credential store will be removed."}
+          {pick(copy.its_local_snapshot_and_the_key_in_the_system, language)}
         </p>
         {removeError && (
           <p className="modal-error" role="alert">
@@ -390,7 +379,7 @@ export function AccountRow({
             onClick={() => setConfirming(false)}
             disabled={removing}
           >
-            {t(language, "取消", "Cancel")}
+            {pick(copy.cancel, language)}
           </button>
           <button
             type="button"
@@ -399,8 +388,8 @@ export function AccountRow({
             disabled={removing}
           >
             {removing
-              ? t(language, "正在删除…", "Removing…")
-              : t(language, "确认删除", "Confirm removal")}
+              ? pick(copy.removing, language)
+              : pick(copy.confirm_removal, language)}
           </button>
         </div>
       </Modal>

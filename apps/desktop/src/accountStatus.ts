@@ -5,7 +5,14 @@ import type {
   ProviderSummary,
   QuotaWindow,
 } from "./generated/types";
-import type { Language } from "./i18n";
+import {
+  amountLine,
+  copy,
+  pick,
+  quotaLabelFor,
+  unitLabel,
+  type Language,
+} from "./i18n";
 
 export type AccountStatus = "low" | "unknown" | "normal";
 export type QuotaView = "remaining" | "used";
@@ -51,9 +58,9 @@ export function accountStatus(account: AccountSnapshot): AccountStatus {
 }
 
 export function statusLabel(status: AccountStatus, language: Language): string {
-  if (status === "normal") return language === "zh" ? "正常" : "Normal";
-  if (status === "low") return language === "zh" ? "偏低" : "Low";
-  return language === "zh" ? "未知" : "Unknown";
+  if (status === "normal") return pick(copy.normal, language);
+  if (status === "low") return pick(copy.low, language);
+  return pick(copy.unknown, language);
 }
 
 export type EvidenceStatus = ProviderEvidence["status"];
@@ -77,13 +84,11 @@ export function sourceLabel(
   evidence: EvidenceStatus | undefined,
   language: Language,
 ): string {
-  if (account.snapshot.source === "demo")
-    return language === "zh" ? "模拟数据" : "Simulated";
-  if (evidence === "experimental")
-    return language === "zh" ? "官方 API · 实验性" : "Official API · Exp.";
+  if (account.snapshot.source === "demo") return pick(copy.simulated, language);
+  if (evidence === "experimental") return pick(copy.official_api_exp, language);
   if (evidence === "verified")
-    return language === "zh" ? "官方 API · 已验证" : "Official API · Verified";
-  return language === "zh" ? "官方 API" : "Official API";
+    return pick(copy.official_api_verified, language);
+  return pick(copy.official_api, language);
 }
 
 /** src-tag modifier class for the evidence tier. */
@@ -122,26 +127,6 @@ export type WindowRef = {
   value: number | null;
 };
 
-/** Localized window label (App copy: windowId table with the provider label fallback). */
-export function quotaLabel(quota: QuotaWindow, language: Language): string {
-  if (language === "en") return quota.label;
-  const labels: Record<string, string> = {
-    "usage-total": "总用量",
-    "usage-daily": "今日用量（UTC）",
-    "usage-weekly": "本周用量（UTC）",
-    "usage-monthly": "本月用量（UTC）",
-    "free-model-daily": "免费模型等级额度 · 每日（UTC）",
-  };
-  if (quota.windowId === "key-limit") {
-    if (quota.label.endsWith("· daily")) return "密钥积分上限 · 每日";
-    if (quota.label.endsWith("· weekly")) return "密钥积分上限 · 每周";
-    if (quota.label.endsWith("· monthly")) return "密钥积分上限 · 每月";
-    if (quota.label.endsWith("· unlimited")) return "密钥积分上限 · 无限制";
-    return "密钥积分上限";
-  }
-  return labels[quota.windowId] ?? quota.label;
-}
-
 export type ValueStrings = {
   used: string;
   remaining: string;
@@ -162,21 +147,23 @@ export function windowValueText(
   const percent =
     view === "remaining" ? quota.remainingPercent : quota.usedPercent;
   const amount = view === "remaining" ? quota.remaining : quota.used;
-  const unitFor = (value: string) =>
-    quota.unit === "percent"
-      ? "%"
-      : language === "zh"
-        ? { request: "次", token: "Token", credit: "积分" }[quota.unit]
-        : `${quota.unit}${value === "1" ? "" : "s"}`;
+  const unitFor = (value: string) => unitLabel(quota.unit, value, language);
   const formatAmount = (value: string) => {
     const unit = unitFor(value);
     return `${value}${unit === "%" ? "%" : ` ${unit}`}`;
   };
   const unit = unitFor(amount ?? "");
   if (amount !== null) {
-    return language === "zh"
-      ? `${view === "used" ? strings.used : strings.remaining} ${amount}${quota.limit !== null ? ` / ${quota.limit}` : ""}${unit === "%" ? "%" : ` ${unit}`}`
-      : `${amount}${quota.limit !== null ? ` / ${quota.limit}` : ""} ${unit} ${view}`;
+    return amountLine(
+      {
+        word: view === "used" ? strings.used : strings.remaining,
+        amount,
+        limit: quota.limit,
+        unit,
+        view,
+      },
+      language,
+    );
   }
   if (percent === null) {
     return view === "used"
@@ -193,11 +180,11 @@ export function balanceLabel(
 ): string {
   switch (kind) {
     case "total":
-      return language === "zh" ? "可用余额" : "Available balance";
+      return pick(copy.available, language);
     case "granted":
-      return language === "zh" ? "赠送余额" : "Granted balance";
+      return pick(copy.granted_balance, language);
     case "topped_up":
-      return language === "zh" ? "充值余额" : "Topped-up balance";
+      return pick(copy.topped_up_balance, language);
     case null:
       return fallback;
   }
@@ -257,4 +244,9 @@ export function heroWindowRows(
     return view === "remaining" ? a.value - b.value : b.value - a.value;
   });
   return rows;
+}
+
+/** Thin delegate: the label table lives in i18n.ts (copy consolidation). */
+export function quotaLabel(quota: QuotaWindow, language: Language): string {
+  return quotaLabelFor(quota, language);
 }

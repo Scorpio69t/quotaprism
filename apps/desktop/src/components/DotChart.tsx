@@ -1,4 +1,4 @@
-import { t, type Language } from "../i18n";
+import { copy, pick, type Language } from "../i18n";
 
 const DOT_COLS = 6;
 const DOT_ROWS = 8;
@@ -37,7 +37,7 @@ export function DotChart({
     <div
       className="dot-chart"
       role="img"
-      aria-label={t(language, "各窗口占比点阵图", "Window quota dot chart")}
+      aria-label={pick(copy.window_quota_dot_chart, language)}
     >
       {columns.map((column) => {
         const onCount = litDotCount(column.value);

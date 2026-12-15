@@ -6,7 +6,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
 } from "lucide-react";
-import { t, type Language } from "../i18n";
+import { copy, pick, type Language } from "../i18n";
 import { Popover } from "./Popover";
 
 export type ShellView = "overview" | "connect" | "tray" | "settings";
@@ -66,22 +66,22 @@ export function IconRail({ view, onViewChange, language }: IconRailProps) {
   }> = [
     {
       id: "overview",
-      label: t(language, "总览", "Overview"),
+      label: pick(copy.overview, language),
       icon: LayoutGrid,
     },
     {
       id: "connect",
-      label: t(language, "连接账户", "Connect account"),
+      label: pick(copy.connect_account, language),
       icon: KeyRound,
     },
     {
       id: "tray",
-      label: t(language, "托盘面板", "Tray panel"),
+      label: pick(copy.tray_panel, language),
       icon: PanelLeft,
     },
     {
       id: "settings",
-      label: t(language, "设置", "Settings"),
+      label: pick(copy.settings, language),
       icon: SlidersHorizontal,
     },
   ];
@@ -92,7 +92,7 @@ export function IconRail({ view, onViewChange, language }: IconRailProps) {
       </div>
       <nav
         className="rail-nav"
-        aria-label={t(language, "主导航", "Primary navigation")}
+        aria-label={pick(copy.primary_navigation, language)}
       >
         {items.map((item) => {
           const active = view === item.id;
@@ -114,31 +114,23 @@ export function IconRail({ view, onViewChange, language }: IconRailProps) {
       </nav>
       <div className="rail-bottom">
         <Popover
-          label={t(language, "本地优先状态", "Local-first status")}
+          label={pick(copy.local_first_status, language)}
           open={noteOpen}
           onOpenChange={setNoteOpen}
           trigger={
             <button
               type="button"
               className="rail-avatar"
-              aria-label={t(language, "本地优先状态", "Local-first status")}
-              title={t(
-                language,
-                "本地优先 · 数据仅存本机",
-                "Local-first · data stays on device",
-              )}
+              aria-label={pick(copy.local_first_status, language)}
+              title={pick(copy.local_first_data_stays_on_device, language)}
             >
               <ShieldCheck size={18} aria-hidden="true" />
             </button>
           }
         >
-          <h3>{t(language, "本地优先", "Private by design")}</h3>
+          <h3>{pick(copy.private_by_design, language)}</h3>
           <p className="popover-text">
-            {t(
-              language,
-              "数据保存在本机；凭据保存在系统凭据库。已连接账户仅向官方 API 请求数据。",
-              "Data is stored locally; credentials stay in your system credential store. Connected accounts request data from the official API only.",
-            )}
+            {pick(copy.data_is_stored_locally_credentials_stay_in_y, language)}
           </p>
         </Popover>
       </div>

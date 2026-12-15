@@ -35,6 +35,17 @@ M0 门槛：可运行的 Demo + 测试 + 文档真实构建命令。不要直接
 - 组件测试由 4 项扩充至 5 项，并新增语言切换、主题属性和中文可访问名称回归。
 - 进一步补充空账户状态及其重载操作，并为账户状态区提供实时状态语义；组件测试扩充至 6 项。
 
+### QP-004 v3 切片记录（2026-12-15，Electron Blue 系列）
+
+- **S1-tokens**：`apps/desktop/src/styles/tokens.css` 逐字同步 `design/prototype-v3/css/app.css` 的 `:root`/`[data-theme]` token（壳/表面/淡紫强调/焦点卡渐变/计量条/焦点环）与 `.mark-*` 五组厂商标识渐变、`index.html` 首处 gBrand 品牌渐变；防漂移测试 `tokens.test.ts` 解析三处来源逐字比对。基础控件底座（胶囊按钮含浅色反转、38px 圆钮、状态胶囊、Chip、Switch、分段、Select 胶囊、输入框、Banner、Skeleton、计量条）与 reduced-motion/transparency/contrast 适配。
+- **S2-shell**：76px 图标栏（gBrand 渐变 logo、四导航 `aria-current`、盾形本地优先浮层）、顶栏（标题/上下文副标题、搜索与通知 Popover、刷新、主题快速切换、白色连接胶囊）、内存视图 `overview|connect|tray|settings`、`?panel=1` 独立分支、`i18n.ts`（`t`/`localeFor`）、Popover 基件（Esc/外点关闭、焦点回触发器）。
+- **S3-hero-list**：Hero 额度焦点卡（64/52px 字阶、点阵 6×8=48 点 `round(pct/100*48)` 自下而上、焦点窗口按剩余最低/已用最高）、单层账户行（`[44px 标识][名称/别名·来源][窗口标签·周期|计量条|次级值][主数值+说明][状态/更新时间]`）、`accountStatus.ts` 共享状态分类（data.js:240-249 有序 else-if，③先于④）、来源标签四态、标识经 `listAccounts` 联查 providerId。
+- **S4-right-col-overlays**：右列三卡（状态概览 segbar+图例、快捷操作 2×2、本地保险库玻璃卡 + 脱敏诊断复制）、Modal（`aria-modal`、焦点收拢/回焦、24px 卡）、Toast（2.4s 自动消失、role=status、队列）；行几何修正（q-line 单行三列、值列封顶 170px 防计量条 0px、去 1100px 上限）。
+- **S5-states-panel-settings**：五态（Skeleton/空态 Hero+列表卡/错误 Banner 按 `RefreshStatus.error.code` 分 danger(凭据类,alert,重新连接)/warn(status,重试 `ipc.refresh`)/stale 保留旧快照）、托盘面板 v3（共用于 ?panel=1 与托盘视图，行展开三行明细/余额 total+splits/低额度行、无详情链接、`aria-pressed` 固定）、设置最小页（六分类导航、外观三卡 radiogroup 即时生效、语言 radiogroup、未实现分类 Planned 徽标）。
+- **S6-i18n-a11y-regression（本切片）**：全部用户可见文案收敛进 `i18n.ts` 字典（含 ConnectProvider 连接表单与错误文案、rowCopy 表）；组件/工具模块不再出现 `language === "zh"`/`=== "en"` 分支、内联 `t(language, …)` 调用或本地 zh/en 表（`src/i18n-discipline.test.ts` 三条守卫测试持续校验；`grep -Rln 'language === "zh"' apps/desktop/src --include='*.ts' --include='*.tsx'` 命中仅 `i18n.ts`，该 grep 探测不到内联调用，故以守卫测试为准）；locale 统一经 `localeFor(language)`（Intl + `documentElement.lang`）。键盘矩阵测试：Tab 顺序（rail→topbar→内容）、分段方向键、行展开 Enter/Space、Esc（popover/modal/panel）、Modal 焦点收拢、`:focus-visible` 全局规则；ARIA 核查（tablist/tab、dialog+aria-modal、点阵 role=img、status/alert、aria-expanded/pressed/current、图标钮 aria-label）；中英文清单测试覆盖外壳/顶栏/Hero/行/右列/五态/面板/设置/浮层/Toast/Modal/连接表单。
+- 回归（本切片实测输出）：`cargo fmt --all -- --check` 通过；`cargo clippy --workspace --all-targets -- -D warnings` 无问题；`cargo test --workspace` 59 passed, 3 ignored；`pnpm format:check` 通过；`pnpm lint` 无输出；`pnpm typecheck` 退出 0；`pnpm test` vitest 95/95 + provider-smoke 3/3；`pnpm tauri build --no-bundle` 见下方记录。
+- **未验证项（如实标注）**：macOS 全流程未实测（仅 Windows 侧开发）；DPI 矩阵（100/125/150/200%）未实测；屏幕阅读器矩阵未实测；WCAG AA 对比度为人工评估（token 值对照设计稿），无机器校验工具；真实 Tauri WebView2 窗口的键盘手工核查未执行（键盘矩阵以 vitest + Chromium 视口验证）；托盘 ?panel=1 的 Esc 逻辑已单测（动态导入）但真机窗口未复核。
+
 ### QP-005 CI 基线（2026-11-27）
 
 - 新增最小只读 CI，针对 `main` 推送和 Pull Request 验证 Windows 与 macOS。每个平台执行依赖安装、Rust 格式/Clippy/测试、前端格式/lint/typecheck/测试及 Tauri 无安装包构建。

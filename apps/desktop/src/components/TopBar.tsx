@@ -9,7 +9,7 @@ import {
   Sparkles,
   Sun,
 } from "lucide-react";
-import { t, type Language } from "../i18n";
+import { copy, pick, shellContexts, shellTitles, type Language } from "../i18n";
 import { Popover } from "./Popover";
 import type { ShellView } from "./IconRail";
 
@@ -37,13 +37,6 @@ type TopBarProps = {
   hasDemo: boolean;
   hasReal: boolean;
   onAddAccount: () => void;
-};
-
-const titles: Record<ShellView, { zh: string; en: string }> = {
-  overview: { zh: "仪表盘", en: "Dashboard" },
-  connect: { zh: "连接账户", en: "Connect account" },
-  tray: { zh: "托盘面板", en: "Tray panel" },
-  settings: { zh: "设置", en: "Settings" },
 };
 
 /**
@@ -77,22 +70,7 @@ export function TopBar({
     if (searchOpen) searchInputRef.current?.focus();
   }, [searchOpen]);
 
-  const title = t(language, titles[view].zh, titles[view].en);
-  const context: Record<ShellView, { zh: string; en: string }> = {
-    overview: {
-      zh: "本地优先 · 数据仅存本机",
-      en: "Local-first · data stays on this device",
-    },
-    connect: {
-      zh: "只读查询 · 不调用模型",
-      en: "Read-only · no model calls",
-    },
-    tray: { zh: "本地 · 只读监控", en: "Local · read-only" },
-    settings: {
-      zh: "偏好仅在本次会话生效",
-      en: "Preferences live in this session",
-    },
-  };
+  const title = pick(shellTitles[view], language);
   const resolvedDark =
     theme === "dark" ||
     (theme === "system" &&
@@ -106,42 +84,46 @@ export function TopBar({
         <div className="topbar-sub">
           <nav
             className="breadcrumb"
-            aria-label={t(language, "面包屑导航", "Breadcrumb")}
+            aria-label={pick(copy.breadcrumb, language)}
           >
-            {t(language, "工作区", "Workspace")}{" "}
-            <span aria-hidden="true">/</span> <strong>{title}</strong>
+            {pick(copy.workspace, language)} <span aria-hidden="true">/</span>{" "}
+            <strong>{title}</strong>
           </nav>
           <span className="topbar-context">
-            {t(language, context[view].zh, context[view].en)}
+            {pick(shellContexts[view], language)}
           </span>
           {hasDemo && (
             <span className="chip">
               <Sparkles size={11} aria-hidden="true" />
               {hasReal
-                ? t(language, "包含演示", "INCLUDES DEMO")
-                : t(language, "演示模式", "DEMO MODE")}
+                ? pick(copy.includes_demo, language)
+                : pick(copy.demo_mode, language)}
             </span>
           )}
         </div>
       </div>
       <div className="top-actions">
         <label className="appearance-control">
-          <span className="sr-only">{t(language, "语言", "Language")}</span>
+          <span className="sr-only">{pick(copy.languageLabel, language)}</span>
           <select
-            aria-label={t(language, "语言", "Language")}
+            aria-label={pick(copy.languageLabel, language)}
             value={language}
             onChange={(event) =>
               onLanguageChange(event.target.value === "zh" ? "zh" : "en")
             }
           >
-            <option value="en">English</option>
-            <option value="zh">中文</option>
+            <option value="en">
+              {pick(copy.language_option_en, language)}
+            </option>
+            <option value="zh">
+              {pick(copy.language_option_zh, language)}
+            </option>
           </select>
         </label>
         <label className="appearance-control">
-          <span className="sr-only">{t(language, "主题", "Theme")}</span>
+          <span className="sr-only">{pick(copy.themeLabel, language)}</span>
           <select
-            aria-label={t(language, "主题", "Theme")}
+            aria-label={pick(copy.themeLabel, language)}
             value={theme}
             onChange={(event) => {
               const value = event.target.value;
@@ -154,59 +136,51 @@ export function TopBar({
               );
             }}
           >
-            <option value="system">{t(language, "跟随系统", "System")}</option>
-            <option value="light">{t(language, "浅色", "Light")}</option>
-            <option value="dark">{t(language, "深色", "Dark")}</option>
+            <option value="system">{pick(copy.themeSystem, language)}</option>
+            <option value="light">{pick(copy.themeLight, language)}</option>
+            <option value="dark">{pick(copy.themeDark, language)}</option>
           </select>
         </label>
         <Popover
-          label={t(language, "搜索账户", "Search accounts")}
+          label={pick(copy.search_accounts, language)}
           open={searchOpen}
           onOpenChange={setSearchOpen}
           trigger={
             <button
               type="button"
               className={searchOpen ? "icon-btn active" : "icon-btn"}
-              aria-label={t(language, "搜索账户", "Search accounts")}
+              aria-label={pick(copy.search_accounts, language)}
             >
               <Search size={17} aria-hidden="true" />
             </button>
           }
         >
-          <h3>{t(language, "搜索账户", "Search accounts")}</h3>
+          <h3>{pick(copy.search_accounts, language)}</h3>
           <div className="search-field">
             <Search size={14} aria-hidden="true" />
             <input
               id="search-input"
               ref={searchInputRef}
               type="search"
-              placeholder={t(
-                language,
-                "按名称、别名或来源筛选",
-                "Filter by name, alias, or source",
-              )}
+              placeholder={pick(copy.filter_by_name_alias_or_source, language)}
               value={query}
               autoComplete="off"
               onChange={(event) => onQueryChange(event.target.value)}
             />
           </div>
           <p className="search-hint">
-            {t(
-              language,
-              "仅筛选账户卡片，不改变排序",
-              "Filters account cards without changing sort",
-            )}
+            {pick(copy.filters_account_cards_without_changing_sort, language)}
           </p>
         </Popover>
         <Popover
-          label={t(language, "通知", "Notifications")}
+          label={pick(copy.notifications, language)}
           open={notifyOpen}
           onOpenChange={setNotifyOpen}
           trigger={
             <button
               type="button"
               className={notifyOpen ? "icon-btn active" : "icon-btn"}
-              aria-label={t(language, "通知", "Notifications")}
+              aria-label={pick(copy.notifications, language)}
               data-notify-trigger=""
             >
               <Bell size={17} aria-hidden="true" />
@@ -214,7 +188,7 @@ export function TopBar({
             </button>
           }
         >
-          <h3>{t(language, "额度通知", "Quota alerts")}</h3>
+          <h3>{pick(copy.quota_alerts, language)}</h3>
           {lowAlerts.length > 0 ? (
             lowAlerts.map((alert) => (
               <div className="notify-item" key={alert.accountId}>
@@ -230,14 +204,14 @@ export function TopBar({
                       onLocateAccount(alert.accountId);
                     }}
                   >
-                    {t(language, "定位到账户", "Locate account")}
+                    {pick(copy.locate_account, language)}
                   </button>
                 </div>
               </div>
             ))
           ) : (
             <p className="popover-text">
-              {t(language, "暂无额度预警。", "No quota alerts right now.")}
+              {pick(copy.no_quota_alerts_right_now, language)}
             </p>
           )}
         </Popover>
@@ -246,13 +220,13 @@ export function TopBar({
           className="icon-btn"
           title={
             hasReal
-              ? t(language, "刷新账户", "Refresh accounts")
-              : t(language, "刷新演示数据", "Refresh demo")
+              ? pick(copy.refresh_accounts, language)
+              : pick(copy.refresh_demo, language)
           }
           aria-label={
             hasReal
-              ? t(language, "刷新账户", "Refresh accounts")
-              : t(language, "刷新演示数据", "Refresh demo")
+              ? pick(copy.refresh_accounts, language)
+              : pick(copy.refresh_demo, language)
           }
           disabled={refreshInFlight}
           onClick={onRefresh}
@@ -262,8 +236,8 @@ export function TopBar({
         <button
           type="button"
           className="icon-btn"
-          title={t(language, "切换主题", "Toggle theme")}
-          aria-label={t(language, "切换主题", "Toggle theme")}
+          title={pick(copy.toggle_theme, language)}
+          aria-label={pick(copy.toggle_theme, language)}
           onClick={onToggleTheme}
         >
           {resolvedDark ? (
@@ -278,7 +252,7 @@ export function TopBar({
           onClick={onAddAccount}
         >
           <Plus size={15} aria-hidden="true" />
-          {t(language, "连接账户", "Add account")}
+          {pick(copy.addAccount, language)}
         </button>
       </div>
     </header>

@@ -20,7 +20,7 @@ import {
   type EvidenceStatus,
   type QuotaView,
 } from "../accountStatus";
-import { copy, pick, t, type Language } from "../i18n";
+import { copy, localeFor, pick, type Language } from "../i18n";
 
 export type AccountSort = "default" | "lowest";
 
@@ -47,7 +47,7 @@ type TrayPanelProps = {
 };
 
 function formatTime(value: string, language: Language): string {
-  return new Intl.DateTimeFormat(language === "zh" ? "zh-CN" : "en-US", {
+  return new Intl.DateTimeFormat(localeFor(language), {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(value));
@@ -146,6 +146,12 @@ function TrayRow({
           aria-controls={detailsId}
           aria-label={copy.expand(account.providerName, expanded, language)}
           onClick={() => setExpanded((open) => !open)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              setExpanded((open) => !open);
+            }
+          }}
         >
           <ChevronRight size={14} aria-hidden="true" />
         </button>
@@ -277,9 +283,7 @@ export function TrayPanel({
         <div className="tray-brand-row">
           <Gauge size={18} aria-hidden="true" />
           <strong>QuotaPrism</strong>
-          {hasDemo && (
-            <span className="chip">{t(language, "Demo", "Demo")}</span>
-          )}
+          {hasDemo && <span className="chip">{pick(copy.demo, language)}</span>}
           <div className="tray-h-actions">
             <button
               type="button"
@@ -326,8 +330,7 @@ export function TrayPanel({
           </div>
           {updatedAt && (
             <span className="tray-updated">
-              {t(language, "更新于", "Updated")}{" "}
-              {formatTime(updatedAt, language)}
+              {pick(copy.updated, language)} {formatTime(updatedAt, language)}
             </span>
           )}
         </div>
@@ -344,7 +347,7 @@ export function TrayPanel({
         <div
           className="segmented"
           role="tablist"
-          aria-label={t(language, "额度视图", "Quota view")}
+          aria-label={pick(copy.quota_view, language)}
         >
           {(["remaining", "used"] as const).map((option) => (
             <button
@@ -361,14 +364,14 @@ export function TrayPanel({
               onKeyDown={onTabKeyDown}
             >
               {option === "remaining"
-                ? t(language, "剩余", "Remaining")
-                : t(language, "已用", "Used")}
+                ? pick(copy.remaining, language)
+                : pick(copy.used, language)}
             </button>
           ))}
         </div>
         <label className="select-pill">
           <select
-            aria-label={t(language, "账户排序", "Sort accounts")}
+            aria-label={pick(copy.sort_accounts, language)}
             value={accountSort}
             onChange={(event) => {
               const value = event.target.value;
@@ -378,10 +381,10 @@ export function TrayPanel({
             }}
           >
             <option value="default">
-              {t(language, "默认顺序", "Default order")}
+              {pick(copy.default_order, language)}
             </option>
             <option value="lowest">
-              {t(language, "最低剩余优先", "Lowest remaining first")}
+              {pick(copy.lowest_remaining_first, language)}
             </option>
           </select>
           <span className="chev">▾</span>

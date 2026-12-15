@@ -1,5 +1,5 @@
 import { PanelLeft, Plus, RefreshCw, SlidersHorizontal } from "lucide-react";
-import { t, type Language } from "../i18n";
+import { copy, pick, type Language } from "../i18n";
 
 type QuickActionsCardProps = {
   language: Language;
@@ -23,24 +23,24 @@ export function QuickActionsCard({
   return (
     <section className="card quick-card">
       <div className="card-head">
-        <h2>{t(language, "快捷操作", "Quick actions")}</h2>
+        <h2>{pick(copy.quick_actions, language)}</h2>
       </div>
       <div className="quick-grid">
         <button type="button" className="quick-btn" onClick={onRefresh}>
           <RefreshCw size={16} aria-hidden="true" />
-          <span>{t(language, "刷新全部", "Refresh")}</span>
+          <span>{pick(copy.refresh, language)}</span>
         </button>
         <button type="button" className="quick-btn" onClick={onAddAccount}>
           <Plus size={16} aria-hidden="true" />
-          <span>{t(language, "连接账户", "Add account")}</span>
+          <span>{pick(copy.addAccount, language)}</span>
         </button>
         <button type="button" className="quick-btn" onClick={onOpenTray}>
           <PanelLeft size={16} aria-hidden="true" />
-          <span>{t(language, "托盘面板", "Tray panel")}</span>
+          <span>{pick(copy.tray_panel, language)}</span>
         </button>
         <button type="button" className="quick-btn" onClick={onOpenSettings}>
           <SlidersHorizontal size={16} aria-hidden="true" />
-          <span>{t(language, "设置", "Settings")}</span>
+          <span>{pick(copy.settings, language)}</span>
         </button>
       </div>
     </section>

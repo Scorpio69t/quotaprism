@@ -1,6 +1,12 @@
 import { useRef } from "react";
 import type { Overview } from "../generated/types";
-import { copy, pick, t, type Language } from "../i18n";
+import {
+  copy,
+  heroFootCounts,
+  heroLowChip,
+  pick,
+  type Language,
+} from "../i18n";
 import {
   focusWindow,
   heroWindowRows,
@@ -86,23 +92,20 @@ export function HeroCard({
   });
 
   return (
-    <section
-      className="hero"
-      aria-label={t(language, "额度焦点", "Quota focus")}
-    >
+    <section className="hero" aria-label={pick(copy.quota_focus, language)}>
       <div className="hero-head">
         <div className="kicker">
-          {t(language, "额度焦点", "Quota focus")}
+          {pick(copy.quota_focus, language)}
           <span className="chip">
             {hasDemo
-              ? t(language, "Demo 预览", "Demo preview")
-              : t(language, "本地总览", "Local overview")}
+              ? pick(copy.demo_preview, language)
+              : pick(copy.local_overview_2, language)}
           </span>
         </div>
         <div
           className="segmented"
           role="tablist"
-          aria-label={t(language, "额度视图", "Quota view")}
+          aria-label={pick(copy.quota_view, language)}
         >
           {(["remaining", "used"] as const).map((option) => (
             <button
@@ -119,8 +122,8 @@ export function HeroCard({
               onKeyDown={onTabKeyDown}
             >
               {option === "remaining"
-                ? t(language, "剩余", "Remaining")
-                : t(language, "已用", "Used")}
+                ? pick(copy.remaining, language)
+                : pick(copy.used, language)}
             </button>
           ))}
         </div>
@@ -158,17 +161,12 @@ export function HeroCard({
                   <div className="hero-number is-unknown num">—</div>
                   <div className="hero-meta">
                     <div className="hero-account">
-                      {t(
-                        language,
-                        "所有窗口的剩余与已用均未报告",
-                        "No window reports this value",
-                      )}
+                      {pick(copy.no_window_reports_this_value, language)}
                     </div>
                     <div className="hero-window">
-                      {t(
+                      {pick(
+                        copy.unknown_is_not_zero_stays_as_until_the_provi,
                         language,
-                        "未知不等于零：保持 — 显示，等待供应商返回可用数据。",
-                        "Unknown is not zero: stays as — until the provider reports a value.",
                       )}
                     </div>
                   </div>
@@ -190,11 +188,7 @@ export function HeroCard({
                       {`${quotaLabel(focus.window, language)} · ${windowValueText(focus.window, view, language, valueStrings)}`}
                       {isLow && (
                         <span className="chip">
-                          {t(
-                            language,
-                            `低于 ${LOW_THRESHOLD}% 预警线`,
-                            `Below ${LOW_THRESHOLD}% threshold`,
-                          )}
+                          {heroLowChip(LOW_THRESHOLD, language)}
                         </span>
                       )}
                     </div>
@@ -206,22 +200,15 @@ export function HeroCard({
           </div>
           <div className="hero-foot">
             <span
-              title={t(
+              title={pick(
+                copy.one_column_per_window_dots_scale_with_share_,
                 language,
-                "每列一个窗口，点数与占比成正比（每点约 2.1%）",
-                "One column per window; dots scale with share (~2.1% each)",
               )}
             >
-              {t(
-                language,
-                "点阵 · 每列一个窗口 · 每点约 2.1%",
-                "Dots · one column per window · ~2.1% each",
-              )}
+              {pick(copy.dots_one_column_per_window_2_1_each, language)}
             </span>
             <span>
-              {language === "zh"
-                ? `${rows.length} 个窗口 · ${accounts.length} 个账户`
-                : `${rows.length} ${rows.length === 1 ? "window" : "windows"} · ${accounts.length} ${accounts.length === 1 ? "account" : "accounts"}`}
+              {heroFootCounts(rows.length, accounts.length, language)}
             </span>
           </div>
         </>

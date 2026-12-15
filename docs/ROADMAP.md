@@ -16,7 +16,7 @@
 - [x] M0 QP-001 工程基座（Windows 构建和开发启动已验证；macOS 待验）
 - [x] M0 QP-002 领域契约与离线 Demo（展示子集；完整 Provider 契约留待 M1）
 - [ ] M0 QP-003 托盘垂直切片（Windows 基础交互已验证；macOS 和平台边界待验）
-- [ ] M0 QP-004 UI polish（Demo 视图切换、排序、详情、语言、主题和空态已实现；完整状态及无障碍/DPI 验收待完成）
+- [ ] M0 QP-004 UI polish（v3 Electron Blue 系列已落地：设计 token、窗口外壳、Hero/点阵/单层列表、右列三卡、Popover/Toast/Modal、五态状态层、托盘面板 v3、设置最小页、中英文收敛到 i18n 字典与键盘/ARIA 矩阵；macOS、DPI 矩阵、屏幕阅读器与真实 WebView2 键盘验收待完成）
 - [x] M0 QP-005 CI（Windows/macOS 矩阵首轮构建通过）
 - [ ] M1 核心稳定性（SQLite、凭据、手动刷新、缓存和 HTTP 安全基础已实现；自动调度、逐账户 stale、通知及跨平台验收待完成）
 - [ ] M2 真实 Provider 与发布（Kimi Code 通过有限 CLI smoke；DeepSeek 的 Windows 真实授权连接及刷新通过；OpenRouter 真实授权待验证；适配器仍为 Experimental）

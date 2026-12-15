@@ -143,6 +143,511 @@ export const copy = {
   themeLight: { zh: "浅色", en: "Light" },
   themeSystem: { zh: "跟随系统", en: "System" },
   plannedBadge: { zh: "Planned", en: "Planned" },
+
+  // ---- consolidated UI copy (S6) ----
+  simulated_data_simulated_demo: {
+    zh: "模拟数据 模拟演示 演示",
+    en: "simulated data simulated demo",
+  },
+  official_api_experimental: {
+    zh: "官方 API 实验性",
+    en: "official api experimental",
+  },
+  balance_insufficient_for_api_calls: {
+    zh: "余额不足以调用 API",
+    en: "Balance insufficient for API calls",
+  },
+  connect_deepseek: { zh: "连接 DeepSeek", en: "Connect DeepSeek" },
+  connect_openrouter: { zh: "连接 OpenRouter", en: "Connect OpenRouter" },
+  local_overview: { zh: "本地总览", en: "LOCAL OVERVIEW" },
+  your_quotas: { zh: "你的额度", en: "Your quotas" },
+  a_clearer_view_of_your_quotas: {
+    zh: "更清晰地查看额度。",
+    en: "A clearer view of your quotas.",
+  },
+  your_usage_at_a_glance: {
+    zh: "一目了然的使用情况。",
+    en: "Your usage, at a glance.",
+  },
+  a_little_more_clarity_for_your_next_big_idea: {
+    zh: "让下一个创意多一点把握。",
+    en: "A little more clarity for your next big idea.",
+  },
+  includes_demo_data: { zh: "包含演示数据。", en: "Includes demo data." },
+  demo_accounts_are_simulated_connected_accoun: {
+    zh: "Demo 账户为模拟数据；已连接账户来自官方 API。",
+    en: "Demo accounts are simulated; connected accounts use the official API.",
+  },
+  demo_data: { zh: "演示数据。", en: "Demo data." },
+  all_accounts_and_values_are_simulated: {
+    zh: "所有账户和值均为模拟数据。",
+    en: "All accounts and values are simulated.",
+  },
+  you_re_exploring_with_demo_data: {
+    zh: "你正在查看演示数据。",
+    en: "You're exploring with demo data.",
+  },
+  these_accounts_and_values_are_simulated: {
+    zh: "这些账户和值均为模拟数据。",
+    en: "These accounts and values are simulated.",
+  },
+  refreshing_accounts: { zh: "正在刷新账户…", en: "Refreshing accounts…" },
+  awaiting_data: { zh: "等待数据", en: "Awaiting data" },
+  no_percentage_reported: { zh: "未报告百分比", en: "No percentage reported" },
+  some_percentages_unavailable: {
+    zh: "部分百分比不可用",
+    en: "Some percentages unavailable",
+  },
+  no_low_limits_reported: { zh: "未报告低额度", en: "No low limits reported" },
+  connected_accounts_request_data_from_the_off: {
+    zh: "已连接账户仅向官方 API 请求数据。",
+    en: "Connected accounts request data from the official API only.",
+  },
+  no_credentials_or_network_connection_needed_: {
+    zh: "此演示无需凭据或网络连接。",
+    en: "No credentials or network connection needed for this demo.",
+  },
+  built_for_a_little_peace_of_mind: {
+    zh: "为安心使用而设计。",
+    en: "Built for a little peace of mind.",
+  },
+  your_space_your_data: {
+    zh: "你的空间，你的数据",
+    en: "YOUR SPACE, YOUR DATA",
+  },
+  enter_an_alias_and_api_key: {
+    zh: "请输入账户名称和密钥。",
+    en: "Enter an alias and API key.",
+  },
+  experimental_read_your_api_account_balance: {
+    zh: "实验性接入，仅查询 API 账户余额。",
+    en: "Experimental · read your API account balance.",
+  },
+  experimental_read_your_api_key_limits_and_us: {
+    zh: "实验性接入，仅查询 API Key 的额度和用量。",
+    en: "Experimental · read your API key limits and usage.",
+  },
+  account_alias: { zh: "账户名称", en: "Account alias" },
+  e_g_personal: { zh: "例如：个人账户", en: "e.g. Personal" },
+  cancel: { zh: "取消", en: "Cancel" },
+  connecting: { zh: "正在连接…", en: "Connecting…" },
+  verify_and_connect: { zh: "验证并连接", en: "Verify and connect" },
+  normal: { zh: "正常", en: "Normal" },
+  low: { zh: "偏低", en: "Low" },
+  unknown: { zh: "未知", en: "Unknown" },
+  simulated: { zh: "模拟数据", en: "Simulated" },
+  official_api_exp: { zh: "官方 API · 实验性", en: "Official API · Exp." },
+  official_api_verified: {
+    zh: "官方 API · 已验证",
+    en: "Official API · Verified",
+  },
+  official_api: { zh: "官方 API", en: "Official API" },
+  granted_balance: { zh: "赠送余额", en: "Granted balance" },
+  topped_up_balance: { zh: "充值余额", en: "Topped-up balance" },
+  accounts: { zh: "账户", en: "Accounts" },
+  all_your_limits_in_one_place: {
+    zh: "把所有限制集中在一处",
+    en: "All your limits, in one place",
+  },
+  clear_filter: { zh: "清除筛选", en: "Clear filter" },
+  sort_accounts: { zh: "账户排序", en: "Sort accounts" },
+  default_order: { zh: "默认顺序", en: "Default order" },
+  lowest_remaining_first: { zh: "最低剩余优先", en: "Lowest remaining first" },
+  remove_account: { zh: "移除账户", en: "Remove account" },
+  removing: { zh: "正在删除…", en: "Removing…" },
+  confirm_removal: { zh: "确认删除", en: "Confirm removal" },
+  seconds: { zh: " 秒", en: " seconds" },
+  account_removed_but_the_window_could_not_upd: {
+    zh: "账户已删除，但窗口未能更新，请重新加载。",
+    en: "Account removed, but the window could not update. Reload it.",
+  },
+  could_not_fully_remove_the_account_check_you: {
+    zh: "无法完整删除账户，请检查系统凭据库后重试。",
+    en: "Could not fully remove the account. Check your system credential store and retry.",
+  },
+  hide: { zh: "隐藏", en: "Hide" },
+  show: { zh: "显示", en: "Show" },
+  details_for: { zh: "详情：", en: "details for" },
+  rolling: { zh: "滚动", en: "Rolling" },
+  fixed: { zh: "固定", en: "Fixed" },
+  balance_sufficient_for_api_calls: {
+    zh: "余额足以调用 API",
+    en: "Balance sufficient for API calls",
+  },
+  no_balance_reported: { zh: " · 未报告余额", en: " · No balance reported" },
+  remove_account_2: { zh: "删除账户", en: "Remove account" },
+  remove: { zh: "确定移除 “", en: "Remove “" },
+  its_local_snapshot_and_the_key_in_the_system: {
+    zh: "” 吗？本地快照会被删除，系统凭据库中的密钥也会一并移除。",
+    en: "”? Its local snapshot and the key in the system credential store will be removed.",
+  },
+  window_quota_dot_chart: {
+    zh: "各窗口占比点阵图",
+    en: "Window quota dot chart",
+  },
+  quota_focus: { zh: "额度焦点", en: "Quota focus" },
+  demo_preview: { zh: "Demo 预览", en: "Demo preview" },
+  local_overview_2: { zh: "本地总览", en: "Local overview" },
+  quota_view: { zh: "额度视图", en: "Quota view" },
+  remaining: { zh: "剩余", en: "Remaining" },
+  used: { zh: "已用", en: "Used" },
+  no_window_reports_this_value: {
+    zh: "所有窗口的剩余与已用均未报告",
+    en: "No window reports this value",
+  },
+  unknown_is_not_zero_stays_as_until_the_provi: {
+    zh: "未知不等于零：保持 — 显示，等待供应商返回可用数据。",
+    en: "Unknown is not zero: stays as — until the provider reports a value.",
+  },
+  one_column_per_window_dots_scale_with_share_: {
+    zh: "每列一个窗口，点数与占比成正比（每点约 2.1%）",
+    en: "One column per window; dots scale with share (~2.1% each)",
+  },
+  dots_one_column_per_window_2_1_each: {
+    zh: "点阵 · 每列一个窗口 · 每点约 2.1%",
+    en: "Dots · one column per window · ~2.1% each",
+  },
+  overview: { zh: "总览", en: "Overview" },
+  connect_account: { zh: "连接账户", en: "Connect account" },
+  tray_panel: { zh: "托盘面板", en: "Tray panel" },
+  primary_navigation: { zh: "主导航", en: "Primary navigation" },
+  local_first_status: { zh: "本地优先状态", en: "Local-first status" },
+  local_first_data_stays_on_device: {
+    zh: "本地优先 · 数据仅存本机",
+    en: "Local-first · data stays on this device",
+  },
+  private_by_design: { zh: "本地优先", en: "Private by design" },
+  data_is_stored_locally_credentials_stay_in_y: {
+    zh: "数据保存在本机；凭据保存在系统凭据库。已连接账户仅向官方 API 请求数据。",
+    en: "Data is stored locally; credentials stay in your system credential store. Connected accounts request data from the official API only.",
+  },
+  quick_actions: { zh: "快捷操作", en: "Quick actions" },
+  refresh: { zh: "刷新全部", en: "Refresh" },
+  status_overview: { zh: "状态概览", en: "Status overview" },
+  copy: { zh: " 个", en: "" },
+  breadcrumb: { zh: "面包屑导航", en: "Breadcrumb" },
+  workspace: { zh: "工作区", en: "Workspace" },
+  includes_demo: { zh: "包含演示", en: "INCLUDES DEMO" },
+  demo_mode: { zh: "演示模式", en: "DEMO MODE" },
+  search_accounts: { zh: "搜索账户", en: "Search accounts" },
+  filter_by_name_alias_or_source: {
+    zh: "按名称、别名或来源筛选",
+    en: "Filter by name, alias, or source",
+  },
+  filters_account_cards_without_changing_sort: {
+    zh: "仅筛选账户卡片，不改变排序",
+    en: "Filters account cards without changing sort",
+  },
+  notifications: { zh: "通知", en: "Notifications" },
+  quota_alerts: { zh: "额度通知", en: "Quota alerts" },
+  locate_account: { zh: "定位到账户", en: "Locate account" },
+  no_quota_alerts_right_now: {
+    zh: "暂无额度预警。",
+    en: "No quota alerts right now.",
+  },
+  refresh_accounts: { zh: "刷新账户", en: "Refresh accounts" },
+  refresh_demo: { zh: "刷新演示数据", en: "Refresh demo" },
+  toggle_theme: { zh: "切换主题", en: "Toggle theme" },
+  demo: { zh: "Demo", en: "Demo" },
+  updated: { zh: "更新于", en: "Updated" },
+  redacted_diagnostics: { zh: "脱敏诊断", en: "redacted diagnostics" },
+  accounts_2: { zh: "账户数", en: "accounts" },
+  status: { zh: "状态", en: "status" },
+  normal_2: { zh: "正常", en: "normal" },
+  low_2: { zh: "偏低", en: "low" },
+  unknown_2: { zh: "未知", en: "unknown" },
+  redacted_diagnostics_copied: {
+    zh: "已复制脱敏诊断",
+    en: "Redacted diagnostics copied",
+  },
+  copy_failed_try_again: {
+    zh: "复制失败，请重试",
+    en: "Copy failed, try again",
+  },
+  local_vault: { zh: "本地保险库", en: "Local vault" },
+  cloud_sync: { zh: "云端同步", en: "cloud sync" },
+  keys_live_in_the_system_credential_store_sna: {
+    zh: "密钥保存在系统凭据库，快照保存在本机 SQLite；不上传账户数据。",
+    en: "Keys live in the system credential store, snapshots in local SQLite. Nothing is uploaded.",
+  },
+  local_only: { zh: "仅限本机", en: "LOCAL ONLY" },
+  refresh_2: { zh: "刷新", en: "Refresh" },
+  copy_redacted_diagnostics: {
+    zh: "复制脱敏诊断",
+    en: "Copy redacted diagnostics",
+  },
+
+  language_option_en: { zh: "English", en: "English" },
+  language_option_zh: { zh: "中文", en: "中文" },
 } as const;
 
 export type SettingsSectionId = (typeof copy.settingsSections)[number]["id"];
+
+/* ---------- S6: formatting helpers (own the remaining zh/en branches) ---------- */
+
+export function isZh(language: Language): boolean {
+  return language === "zh";
+}
+
+/** Hero footnote counts (views.js:285). */
+export function heroFootCounts(
+  windows: number,
+  accounts: number,
+  language: Language,
+): string {
+  return language === "zh"
+    ? `${windows} 个窗口 · ${accounts} 个账户`
+    : `${windows} ${windows === 1 ? "window" : "windows"} · ${accounts} ${accounts === 1 ? "account" : "accounts"}`;
+}
+
+/** Window-low notification description (App low-alerts). */
+export function lowWindowAlert(percent: number, language: Language): string {
+  return language === "zh"
+    ? `剩余 ${percent}%，低于 15% 预警阈值。`
+    : `${percent}% remaining, below the 15% threshold.`;
+}
+
+/** Overview status line — "N needs attention". */
+export function needsAttention(count: number, language: Language): string {
+  return language === "zh" ? `${count} 项需要关注` : `${count} needs attention`;
+}
+
+/** Unit word after an amount ("32 / 100 requests", "… 积分"). */
+export function unitLabel(
+  unit: string,
+  value: string | null,
+  language: Language,
+): string {
+  if (unit === "percent") return "%";
+  return language === "zh"
+    ? ((
+        { request: "次", token: "Token", credit: "积分" } as Record<
+          string,
+          string
+        >
+      )[unit] ?? unit)
+    : `${unit}${value === "1" ? "" : "s"}`;
+}
+
+/**
+ * Amount line for a quota window (kept string-compatible with the locked
+ * test formats "32 / 100 requests used" / "已用 32 / 100 次").
+ */
+export function amountLine(
+  parts: {
+    word: string;
+    amount: string;
+    limit: string | null;
+    unit: string;
+    view: string;
+  },
+  language: Language,
+): string {
+  const limit = parts.limit !== null ? ` / ${parts.limit}` : "";
+  return language === "zh"
+    ? `${parts.word} ${parts.amount}${limit}${parts.unit === "%" ? "%" : ` ${parts.unit}`}`
+    : `${parts.amount}${limit} ${parts.unit} ${parts.view}`;
+}
+
+/** Connect-flow title and security note (views.js connect copy). */
+export function connectTitle(providerName: string, language: Language): string {
+  return language === "zh" ? `连接 ${providerName}` : `Connect ${providerName}`;
+}
+
+export function connectSecurity(
+  providerName: string,
+  language: Language,
+): string {
+  return language === "zh"
+    ? `密钥发送至 ${providerName} 验证，并保存在系统凭据库中；不会调用模型。`
+    : `The key is sent to ${providerName} for verification and stored in your system credential store. No model requests are made.`;
+}
+
+/** Connect-flow error copy (per provider, [zh, en] via Pair). */
+export type PairFn = (providerName: string) => Pair;
+
+export const connectErrors: Record<string, PairFn> = {
+  auth_required: (p) => ({
+    zh: `${p} 拒绝了此密钥，请检查后重试。`,
+    en: `${p} rejected this key. Check it and try again.`,
+  }),
+  permission_denied: (p) => ({
+    zh: `此密钥没有读取 ${p} 账户数据的权限。`,
+    en: `This key cannot read ${p} account data.`,
+  }),
+  rate_limited: (p) => ({
+    zh: `${p} 请求过于频繁，请稍后重试。`,
+    en: `${p} is rate limiting requests. Wait and try again.`,
+  }),
+  network_error: (p) => ({
+    zh: `无法连接 ${p}，请检查网络。`,
+    en: `Could not connect to ${p}. Check your connection.`,
+  }),
+  timeout: (p) => ({
+    zh: `${p} 响应超时，请重试。`,
+    en: `${p} did not respond in time. Try again.`,
+  }),
+  tls_error: (p) => ({
+    zh: `无法验证 ${p} 连接。`,
+    en: `Could not verify the ${p} connection.`,
+  }),
+  invalid_provider_response: (p) => ({
+    zh: `${p} 返回的数据格式不受支持。`,
+    en: `${p} returned an unsupported response.`,
+  }),
+  invalid_credential: () => ({
+    zh: "请输入不含空格或换行的密钥。",
+    en: "Enter a key without spaces or line breaks.",
+  }),
+  invalid_account_alias: () => ({
+    zh: "请输入 1–100 个字符的账户名称。",
+    en: "Enter an alias of 1–100 characters.",
+  }),
+  secret_store_error: () => ({
+    zh: "系统凭据库不可用，请解锁后重试。",
+    en: "The system credential store is unavailable. Unlock it and retry.",
+  }),
+  secret_cleanup_failed: () => ({
+    zh: "账户保存及凭据清理失败，请检查系统凭据库中的 QuotaPrism 条目。",
+    en: "The account could not be saved and credential cleanup failed. Check the QuotaPrism entry in your system credential store.",
+  }),
+  event_error: () => ({
+    zh: "账户已连接，但窗口未能更新，请重新加载。",
+    en: "The account was connected, but the window could not update. Reload it.",
+  }),
+};
+
+export const connectErrorFallback: PairFn = () => ({
+  zh: "连接失败，请检查账户后重试。",
+  en: "Connection failed. Check the account and try again.",
+});
+
+/* ---------- Row/window copy table (moved from App.tsx) ---------- */
+export type Copy = {
+  remaining: string;
+  used: string;
+  remainingUnavailable: string;
+  usedUnavailable: string;
+  lowRemaining: string;
+  nextRecovery: string;
+  resets: string;
+  balance: string;
+  source: string;
+  simulatedDemo: string;
+  rolling: string;
+  fixedPeriod: string;
+  periodUnavailable: string;
+  simulatedData: string;
+  updated: string;
+  emptyTitle: string;
+  emptyDescription: string;
+  reloadDemo: string;
+};
+
+export const rowCopy: Record<Language, Copy> = {
+  en: {
+    remaining: "Remaining",
+    used: "Used",
+    remainingUnavailable: "Remaining amount unavailable",
+    usedUnavailable: "Used amount unavailable",
+    lowRemaining: "Low remaining",
+    nextRecovery: "Next recovery",
+    resets: "Resets",
+    balance: "Balance",
+    source: "Source",
+    simulatedDemo: "Simulated demo",
+    rolling: "Rolling",
+    fixedPeriod: "Fixed period",
+    periodUnavailable: "Period unavailable",
+    simulatedData: "Simulated data",
+    updated: "Updated",
+    emptyTitle: "No accounts to show",
+    emptyDescription: "Reload accounts or connect a provider account.",
+    reloadDemo: "Reload accounts",
+  },
+  zh: {
+    remaining: "剩余",
+    used: "已用",
+    remainingUnavailable: "剩余数量不可用",
+    usedUnavailable: "已用数量不可用",
+    lowRemaining: "剩余偏低",
+    nextRecovery: "下次恢复",
+    resets: "重置",
+    balance: "余额",
+    source: "来源",
+    simulatedDemo: "模拟演示",
+    rolling: "滚动周期",
+    fixedPeriod: "固定周期",
+    periodUnavailable: "周期不可用",
+    simulatedData: "模拟数据",
+    updated: "更新于",
+    emptyTitle: "没有可显示的账户",
+    emptyDescription: "重新加载账户，或连接供应商账户。",
+    reloadDemo: "重新加载账户",
+  },
+};
+
+/** Hero low-threshold chip and status-card threshold meta. */
+export function heroLowChip(threshold: number, language: Language): string {
+  return language === "zh"
+    ? `低于 ${threshold}% 预警线`
+    : `Below ${threshold}% threshold`;
+}
+
+export function thresholdMeta(threshold: number, language: Language): string {
+  return language === "zh" ? `预警线 ${threshold}%` : `Threshold ${threshold}%`;
+}
+
+/** Shell view titles and context lines (TopBar). */
+export const shellTitles: Record<string, Pair> = {
+  overview: { zh: "仪表盘", en: "Dashboard" },
+  connect: { zh: "连接账户", en: "Connect account" },
+  tray: { zh: "托盘面板", en: "Tray panel" },
+  settings: { zh: "设置", en: "Settings" },
+};
+
+export const shellContexts: Record<string, Pair> = {
+  overview: {
+    zh: "本地优先 · 数据仅存本机",
+    en: "Local-first · data stays on this device",
+  },
+  connect: { zh: "只读查询 · 不调用模型", en: "Read-only · no model calls" },
+  tray: { zh: "本地 · 只读监控", en: "Local · read-only" },
+  settings: {
+    zh: "偏好仅在本次会话生效",
+    en: "Preferences live in this session",
+  },
+};
+
+/** Window label for a quota window (zh translates known ids; en keeps the provider label). */
+export function quotaLabelFor(
+  quota: { windowId: string; label: string },
+  language: Language,
+): string {
+  if (language === "en") return quota.label;
+  const labels: Record<string, string> = {
+    "usage-total": "总用量",
+    "usage-daily": "今日用量（UTC）",
+    "usage-weekly": "本周用量（UTC）",
+    "usage-monthly": "本月用量（UTC）",
+    "free-model-daily": "免费模型等级额度 · 每日（UTC）",
+    "key-limit-daily": "密钥积分上限 · 每日",
+    "key-limit-weekly": "密钥积分上限 · 每周",
+    "key-limit-monthly": "密钥积分上限 · 每月",
+    "key-limit-unlimited": "密钥积分上限 · 无限制",
+    "key-limit": "密钥积分上限",
+  };
+  if (quota.windowId === "key-limit") {
+    const suffix = quota.label.endsWith("· daily")
+      ? "key-limit-daily"
+      : quota.label.endsWith("· weekly")
+        ? "key-limit-weekly"
+        : quota.label.endsWith("· monthly")
+          ? "key-limit-monthly"
+          : quota.label.endsWith("· unlimited")
+            ? "key-limit-unlimited"
+            : "key-limit";
+    return labels[suffix];
+  }
+  return labels[quota.windowId] ?? quota.label;
+}

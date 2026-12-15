@@ -8,7 +8,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import type { AccountSnapshot } from "../generated/types";
-import { t, type Language } from "../i18n";
+import { copy, pick, type Language } from "../i18n";
 import { accountStatus } from "../accountStatus";
 
 const APP_VERSION = "v0.1.0-dev";
@@ -36,10 +36,10 @@ export function redactedDiagnostics(
     counts[accountStatus(account)] += 1;
   }
   return [
-    `QuotaPrism · ${t(language, "脱敏诊断", "redacted diagnostics")}`,
+    `QuotaPrism · ${pick(copy.redacted_diagnostics, language)}`,
     `version: ${APP_VERSION}`,
-    `${t(language, "账户数", "accounts")}: ${accounts.length}`,
-    `${t(language, "状态", "status")}: ${t(language, "正常", "normal")} ${counts.normal} / ${t(language, "偏低", "low")} ${counts.low} / ${t(language, "未知", "unknown")} ${counts.unknown}`,
+    `${pick(copy.accounts_2, language)}: ${accounts.length}`,
+    `${pick(copy.status, language)}: ${pick(copy.normal_2, language)} ${counts.normal} / ${pick(copy.low_2, language)} ${counts.low} / ${pick(copy.unknown_2, language)} ${counts.unknown}`,
   ].join("\n");
 }
 
@@ -60,9 +60,9 @@ export function VaultCard({
     const summary = redactedDiagnostics(accounts, language);
     try {
       await navigator.clipboard?.writeText(summary);
-      onToast(t(language, "已复制脱敏诊断", "Redacted diagnostics copied"));
+      onToast(pick(copy.redacted_diagnostics_copied, language));
     } catch {
-      onToast(t(language, "复制失败，请重试", "Copy failed, try again"));
+      onToast(pick(copy.copy_failed_try_again, language));
     }
   };
 
@@ -75,31 +75,27 @@ export function VaultCard({
         </div>
         <span className="vault-tag">
           <ShieldCheck size={12} aria-hidden="true" />
-          {t(language, "本地保险库", "Local vault")}
+          {pick(copy.local_vault, language)}
         </span>
       </div>
       <div className="vault-main">
         <div className="vault-big num">0</div>
-        <div className="vault-sub">{t(language, "云端同步", "cloud sync")}</div>
+        <div className="vault-sub">{pick(copy.cloud_sync, language)}</div>
       </div>
       <div className="vault-meta">
-        {t(
-          language,
-          "密钥保存在系统凭据库，快照保存在本机 SQLite；不上传账户数据。",
-          "Keys live in the system credential store, snapshots in local SQLite. Nothing is uploaded.",
-        )}
+        {pick(copy.keys_live_in_the_system_credential_store_sna, language)}
       </div>
       <div className="vault-foot">
         <div className="local">
           <Lock size={12} aria-hidden="true" />
-          {t(language, "仅限本机", "LOCAL ONLY")}
+          {pick(copy.local_only, language)}
         </div>
         <div className="vault-actions">
           <button
             type="button"
             className="vault-btn"
-            aria-label={t(language, "刷新", "Refresh")}
-            title={t(language, "刷新", "Refresh")}
+            aria-label={pick(copy.refresh_2, language)}
+            title={pick(copy.refresh_2, language)}
             onClick={onRefresh}
           >
             <RefreshCw size={15} aria-hidden="true" />
@@ -107,12 +103,8 @@ export function VaultCard({
           <button
             type="button"
             className="vault-btn"
-            aria-label={t(
-              language,
-              "复制脱敏诊断",
-              "Copy redacted diagnostics",
-            )}
-            title={t(language, "复制脱敏诊断", "Copy redacted diagnostics")}
+            aria-label={pick(copy.copy_redacted_diagnostics, language)}
+            title={pick(copy.copy_redacted_diagnostics, language)}
             onClick={() => void copyDiagnostics()}
           >
             <Copy size={15} aria-hidden="true" />
@@ -120,8 +112,8 @@ export function VaultCard({
           <button
             type="button"
             className="vault-btn"
-            aria-label={t(language, "设置", "Settings")}
-            title={t(language, "设置", "Settings")}
+            aria-label={pick(copy.settings, language)}
+            title={pick(copy.settings, language)}
             onClick={onOpenSettings}
           >
             <SlidersHorizontal size={15} aria-hidden="true" />
@@ -129,8 +121,8 @@ export function VaultCard({
           <button
             type="button"
             className="vault-btn primary"
-            aria-label={t(language, "连接账户", "Add account")}
-            title={t(language, "连接账户", "Add account")}
+            aria-label={pick(copy.addAccount, language)}
+            title={pick(copy.addAccount, language)}
             onClick={onAddAccount}
           >
             <Plus size={15} aria-hidden="true" />

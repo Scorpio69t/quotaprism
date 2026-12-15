@@ -1,6 +1,8 @@
 # UI / UX 设计系统
 
-> 当前实现包含英文/中文、跟随系统/浅色/深色、Demo 与实验性 DeepSeek、OpenRouter 账户；控件状态仅保存在当前窗口内存。完整状态、其余无障碍/DPI 矩阵仍属 QP-004；以下为目标规范，不代表全部已完成。
+> 当前实现包含英文/中文、跟随系统/浅色/深色、Demo 与实验性 DeepSeek、OpenRouter 账户；控件状态仅保存在当前窗口内存。以下为目标规范，不代表全部已完成。
+>
+> **v3 实现状态（2026-12-15，Electron Blue 系列 S1–S6）**：设计 token 与基础控件底座、76px 图标栏/顶栏外壳、Hero 点阵与单层账户行、右列三卡、Popover/Toast/Modal、五态状态层、托盘面板 v3（含行展开）、设置最小页（语言/外观）与 i18n 字典收敛（全部文案入 `apps/desktop/src/i18n.ts`）均已实现；键盘矩阵（Tab 顺序、方向键、Esc、焦点收拢）与 ARIA（tablist/tab、dialog+aria-modal、role=img、status/alert、aria-expanded/pressed/current、图标钮 aria-label）以 vitest 覆盖。**未验证**：macOS、DPI 矩阵（100/125/150/200%）、屏幕阅读器矩阵、真实 WebView2 窗口键盘手工核查；WCAG AA 对比度为人工评估（无机器校验工具）。
 
 ## 产品语言
 Raycast 式快捷、Linear 式克制；不要做成传统管理后台。深色默认跟随系统，可手动切换。使用中性色底、品牌色点缀、精确数字与清晰状态。统一圆角、间距、字体，避免所有卡片都加粗阴影、炫光或大渐变。Logo 概念为光束进入棱镜后分出多个配额轨道；商标和名称最终核查后再定稿。
