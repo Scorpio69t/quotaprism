@@ -1,0 +1,240 @@
+{
+  "schema_version": 1,
+  "status": "partial",
+  "checked_at": "2026-12-15T15:44:53+08:00",
+  "notes": "Playwright (headed Chromium; page brought to front so GSAP's rAF ticker is not throttled) at http://127.0.0.1:4175/. The palette settled after three accent passes on 2026-12-15: rose ('玫红我确实不喜欢') -> electric cyan -> lavender ('只有青色我不喜欢了…改成淡紫色') at the user's suggestion, with the layout explicitly kept ('布局不动了'). Final palette: electric-blue hero (#2f8df5 -> #2452e0 -> #201463, indigo glow), lavender accent (#a78bfa dark / #8b5cf6 light), semantic green/amber/slate distribution bar matching the status pills, gold Nova mark, violet DeepSeek mark, indigo OpenRouter mark; no cyan/teal or rose/magenta literals remain in source. ALL 34 previews in this record were captured after the lavender recolor; every screenshot was taken only after GSAP settled. All data is fictional demo data.",
+  "source_hashes": {
+    "index.html": "b21cf25ff5791e9ff494885deca325bc6d75ab98df2cf7ad88b9654cb76e1cf8",
+    "css/app.css": "81847cc0b8843ab4da9534f5a5d098164a6c39ce07119659be57a8c85d28d3ae",
+    "js/data.js": "c68cb8aa101dd91367544ca211ecd23f104adcf43b29690b8f8ee23cf70dcd54",
+    "js/animate.js": "0c1cd91871e4925a4683896631d2a9be5020c6209b9fbec00da8c8f6bef4c375",
+    "js/views.js": "ee594e3dbf7bacd329ec53c91f8e2844fd9fdb157418a15151be4d88923dbcd6",
+    "js/app.js": "40b73c1bfbf1802764e7ecb9c10b3fa6b3a8f7a43a182e019a5ddb20bca34354",
+    "vendor/gsap.min.js": "3d1bea374ab1b703cc5c4105358eec63c4465efdc573931dc116e34a0a190c1b"
+  },
+  "preview_url": "http://127.0.0.1:4175/",
+  "pages": [
+    {
+      "page_id": "dashboard",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "screenshot": "preview/dashboard-dark.png",
+      "result": "passed",
+      "metrics": {
+        "main_scroll": {
+          "scrollWidth": 1319,
+          "clientWidth": 1319,
+          "scrollHeight": 727,
+          "clientHeight": 727
+        },
+        "document": {
+          "scrollWidth": 1440,
+          "clientWidth": 1440
+        }
+      },
+      "notes": "Dark-first overview: electric-blue hero, lavender accents (rail active, notify dot, chips), semantic status segbar (green/amber/slate) + legend, single-line account rows, glass vault. Light companion: preview/dashboard-light.png."
+    },
+    {
+      "page_id": "dashboard",
+      "viewport": {
+        "width": 1080,
+        "height": 760
+      },
+      "screenshot": "preview/dashboard-1080-dark.png",
+      "result": "passed",
+      "metrics": {
+        "window": [
+          1080,
+          760
+        ],
+        "main_scroll": {
+          "scrollWidth": 1004,
+          "clientWidth": 1004,
+          "scrollHeight": 688,
+          "clientHeight": 688
+        }
+      },
+      "notes": "Default app window: window fills the viewport, compact hero, single-line rows with the value merged into the quota line; fits one screen. Light: preview/dashboard-1080-light.png."
+    },
+    {
+      "page_id": "dashboard",
+      "viewport": {
+        "width": 800,
+        "height": 600
+      },
+      "screenshot": "preview/dashboard-min-800-dark.png",
+      "result": "passed",
+      "metrics": {
+        "document": {
+          "scrollWidth": 800,
+          "clientWidth": 800,
+          "scrollHeight": 600,
+          "clientHeight": 600
+        },
+        "main_scroll": {
+          "scrollWidth": 704,
+          "clientWidth": 704,
+          "scrollHeight": 1312,
+          "clientHeight": 504
+        }
+      },
+      "notes": "Minimum window: single column, right column stacks below the list; the document itself does not scroll, content scrolls inside main."
+    },
+    {
+      "page_id": "account-detail",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "screenshot": "preview/detail-atlas-dark.png",
+      "result": "passed",
+      "metrics": {
+        "main_scroll": {
+          "scrollWidth": 1319,
+          "clientWidth": 1319,
+          "scrollHeight": 727,
+          "clientHeight": 727
+        }
+      },
+      "notes": "Atlas (two windows) and DeepSeek (multi-currency balances, no percentage): preview/detail-deepseek-dark.png. Light: detail-atlas-light.png, detail-deepseek-light.png. At 1080x760 the DeepSeek detail scrolls 9px (697 vs 688)."
+    },
+    {
+      "page_id": "connect",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "screenshot": "preview/connect-dark.png",
+      "result": "passed",
+      "metrics": {
+        "main_scroll": {
+          "scrollWidth": 1319,
+          "clientWidth": 1319,
+          "scrollHeight": 727,
+          "clientHeight": 727
+        }
+      },
+      "notes": "Provider cards (selected = lavender tint + check), form, numbered steps (lavender circles), security boundaries. Light: preview/connect-light.png."
+    },
+    {
+      "page_id": "settings",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "screenshot": "preview/settings-dark.png",
+      "result": "passed",
+      "metrics": {
+        "main_scroll": {
+          "scrollWidth": 1319,
+          "clientWidth": 1319,
+          "scrollHeight": 727,
+          "clientHeight": 727
+        }
+      },
+      "notes": "General and appearance (three theme tiles, swatch bars blue->lavender / lavender): preview/settings-appearance-dark.png, settings-appearance-light.png."
+    },
+    {
+      "page_id": "tray",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "screenshot": "preview/tray-dark.png",
+      "result": "passed",
+      "metrics": {
+        "panel": [
+          400,
+          580
+        ],
+        "tray_list": {
+          "scrollWidth": 391,
+          "clientWidth": 391,
+          "scrollHeight": 534,
+          "clientHeight": 353
+        }
+      },
+      "notes": "400x580 panel with notes column; the account list scrolls internally. Light: preview/tray-light.png."
+    },
+    {
+      "page_id": "states",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "screenshot": "preview/states-dark.png",
+      "result": "passed",
+      "metrics": {
+        "main_scroll": {
+          "scrollWidth": 1311,
+          "clientWidth": 1311,
+          "scrollHeight": 1010,
+          "clientHeight": 727
+        }
+      },
+      "notes": "Long gallery page, scrolls vertically by design. Light: preview/states-light.png."
+    },
+    {
+      "page_id": "overlays",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "screenshot": "preview/detail-remove-modal-dark.png",
+      "result": "passed",
+      "notes": "Remove-confirm modal (blurred scrim), search popover: preview/dashboard-search-dark.png, empty dashboard: preview/dashboard-empty-light.png."
+    }
+  ],
+  "checks": [
+    "Recolor completeness: zero rose/magenta and zero cyan/teal literals left in css/app.css / index.html / js/* (grep for e8508f, 8e2a60, b8336f, 5a1b40, 8b2d63, ff6fa8, d63d7c, 22d3ee, 67e8f9, 0891b2, 2bb5a4, 4fd3c2, gRose, 玫红, Rose Ink); dead tokens --violet/--teal removed after confirming zero references; node --check passes for all four JS files.",
+    "1440x900, 1080x760 and 800x600: no horizontal overflow on any page in dark and light (main-scroll scrollWidth <= clientWidth; document scrollWidth == clientWidth). Dashboard fits one screen at 1440x900 and 1080x760 in both themes (scrollHeight == clientHeight).",
+    "Every screenshot taken after GSAP settled: no inline opacity/transform/visibility left on [data-enter], dots, meters, labels, modal or toast nodes; count-ups reached their targets.",
+    "Full flow suite (round 1, unchanged JS logic): connect empty/expired/valid, sort lowest, remaining/used toggle, search filter/clear, notifications popover, refresh-all, rename with empty-value validation, window switch, enable toggle, account refresh, remove modal cancel/confirm, back button, tray expand/sort/view/pin/open-dashboard, states retry, empty -> load demo, settings interval/language/theme/sections.",
+    "Post-recolor regression smoke (round 3): connect expired-key banner, sort lowest (Nova first), used view 88%, tray pin toggle, computed --brand = #a78bfa; 0 console errors.",
+    "Console: 0 errors, 0 warnings across all round-3 page navigations and flows; 0 requests to non-local hosts (GSAP vendored, fonts are local system fonts)."
+  ],
+  "limitations": [
+    "All data is fictional demo data; connection, refresh, remove, threshold, theme and language changes live only in browser memory (the theme preference persists in localStorage).",
+    "Screenshots were captured in a headed Chromium; when the browser window is backgrounded Chromium throttles requestAnimationFrame and GSAP animations stall until the page is brought to front. Verification used page.bringToFront().",
+    "Not verified: real Tauri WebView, system tray, high-DPI scaling, screen-reader matrix, file:// protocol, non-Chromium engines.",
+    "Palette history: the reference image's rose accent and the first replacement (electric cyan) were both rejected by the user; the final lavender accent follows the user's own suggestion ('改成淡紫色') and awaits their review. docs/UI.md and apps/desktop are unchanged."
+  ],
+  "preview_files": [
+    "connect-1080-dark.png",
+    "connect-1080-light.png",
+    "connect-dark.png",
+    "connect-light.png",
+    "dashboard-1080-dark.png",
+    "dashboard-1080-light.png",
+    "dashboard-dark.png",
+    "dashboard-empty-light.png",
+    "dashboard-light.png",
+    "dashboard-min-800-dark.png",
+    "dashboard-search-dark.png",
+    "detail-atlas-1080-dark.png",
+    "detail-atlas-1080-light.png",
+    "detail-atlas-dark.png",
+    "detail-atlas-light.png",
+    "detail-deepseek-1080-dark.png",
+    "detail-deepseek-1080-light.png",
+    "detail-deepseek-dark.png",
+    "detail-deepseek-light.png",
+    "detail-remove-modal-dark.png",
+    "settings-1080-dark.png",
+    "settings-1080-light.png",
+    "settings-appearance-dark.png",
+    "settings-appearance-light.png",
+    "settings-dark.png",
+    "settings-light.png",
+    "states-1080-dark.png",
+    "states-1080-light.png",
+    "states-dark.png",
+    "states-light.png",
+    "tray-1080-dark.png",
+    "tray-1080-light.png",
+    "tray-dark.png",
+    "tray-light.png"
+  ]
+}

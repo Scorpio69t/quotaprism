@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "status": "partial",
+  "checked_at": "2026-12-15T15:30:00+08:00",
+  "notes": "Playwright (Chromium) at http://127.0.0.1:4174/: v2 macOS-Native redesign verified. Pages dashboard/account-detail/connect/settings/tray/states pass in light and dark at 1440x900; 1080x760 keeps two-column dashboard and no horizontal overflow (scrollWidth <= clientWidth). GSAP 3.15.1 vendored locally (no external requests). Core flows re-tested: connect error/success, sort lowest, remaining/used toggle, rename, remove modal cancel, search filter/clear, tray expand/pin, states retry. Console clean; no leftover inline animation styles after settle.",
+  "source_hashes": {
+    "index.html": "4026c9e596875660f40d78b5b8c27011cf9607021a86ef645d23a3e0dcd4e232",
+    "css/app.css": "f8582d0be3f7ee60d710dfeccded9b82592ee0950d659bcedf2a6d0c91c6a2df",
+    "js/data.js": "d70bc79bf6c0ebfbb64c97ffcd423464fb5d2ad0f918a6c3b5a13f01c13b9d68",
+    "js/animate.js": "422194bdfd948670f6360e7d908f08a0cdb28fde4c539a3d6d2578641da5a5b7",
+    "js/views.js": "19a4a009c405be6cad6b8a569e1bd9f85348387e106e8a3dd9f28dd08ed09564",
+    "js/app.js": "951c275e632ef788ca8d4e3e6b18f871820b1325fa016b007264ebdee1bf5acc",
+    "vendor/gsap.min.js": "3d1bea374ab1b703cc5c4105358eec63c4465efdc573931dc116e34a0a190c1b"
+  },
+  "preview_url": "http://127.0.0.1:4174/",
+  "pages": [
+    {
+      "page_id": "dashboard",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "screenshot": "preview/dashboard-light.png",
+      "result": "passed",
+      "notes": "Light-first overview; hero focus, dot matrix, 2x2 account cards, status bar/quick actions/vault. Dark companion at preview/dashboard-dark.png; 1080x760 at preview/dashboard-1080-dark.png."
+    },
+    {
+      "page_id": "account-detail",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "screenshot": "preview/detail-atlas-light.png",
+      "result": "passed",
+      "notes": "Atlas windows and DeepSeek multi-currency balances (preview/detail-deepseek-light.png); dark at detail-atlas-dark.png."
+    },
+    {
+      "page_id": "connect",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "screenshot": "preview/connect-light.png",
+      "result": "passed",
+      "notes": "Provider selection + form + security boundaries. Error banner screenshot shots/v2-15-connect-error-light.png."
+    },
+    {
+      "page_id": "settings",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "screenshot": "preview/settings-light.png",
+      "result": "passed",
+      "notes": "Full-height sub-nav + panels; appearance tiles at settings-appearance-light.png; dark at settings-dark.png."
+    },
+    {
+      "page_id": "tray",
+      "viewport": {
+        "width": 400,
+        "height": 580
+      },
+      "screenshot": "preview/tray-light.png",
+      "result": "passed",
+      "notes": "400x580 panel on stage; expand/pin tested; dark at tray-dark.png."
+    },
+    {
+      "page_id": "states",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "screenshot": "preview/states-light.png",
+      "result": "passed",
+      "notes": "Loading skeleton, empty, stale with retry success, auth error, data semantics, badges. Dark at states-dark.png."
+    }
+  ],
+  "checks": [
+    "1440x900 and 1080x760: no horizontal overflow in dashboard (main-scroll scrollWidth <= clientWidth); light and dark.",
+    "GSAP loaded from local vendor; console 0 errors and 0 warnings across all page navigations and flows.",
+    "Animations honour prefers-reduced-motion (animated helpers no-op) and clean up inline styles via clearProps.",
+    "Connect failure (expired key) shows inline danger banner; success shows loading state, returns to dashboard and adds account.",
+    "Rename via modal works; remove modal opens and cancels; search filter narrows to 1 card and clears back; tray expand & pin work; states retry flips to success banner."
+  ],
+  "limitations": [
+    "All data is fictional demo data; connection, refresh, remove, threshold, theme and language changes live only in browser memory.",
+    "Not verified: real Tauri WebView, system tray, high-DPI scaling, screen-reader matrix, file:// protocol.",
+    "Design approval is pending user review; no external reference images were used."
+  ]
+}
