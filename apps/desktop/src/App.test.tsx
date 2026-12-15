@@ -1576,3 +1576,329 @@ test("expanded details reuse the evidence-tiered source label", async () => {
   ).toBeInTheDocument();
   expect(within(card).queryByText(/experimental/i)).not.toBeInTheDocument();
 });
+
+function refreshStatusWith(
+  error: { code: string; message: string } | null,
+  stale = false,
+) {
+  return {
+    inFlight: false,
+    lastAttemptAt: "2026-11-27T02:00:00Z",
+    lastSuccessAt: "2026-11-27T01:59:00Z",
+    retryAfter: null,
+    error,
+    stale,
+    revision: 2n,
+  };
+}
+
+test.each([
+  "auth_required",
+  "permission_denied",
+  "credential_missing",
+  "invalid_credential",
+  "invalid_secret_reference",
+  "secret_store_error",
+])(
+  "credential error %s renders a danger alert with a reconnect action",
+  async (code) => {
+    vi.mocked(ipc.getOverview).mockResolvedValue(shellOverview);
+    vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
+    vi.mocked(ipc.getRefreshStatus).mockResolvedValue(
+      refreshStatusWith({ code, message: "Credential problem" }),
+    );
+    render(<App />);
+    await screen.findByText("Atlas");
+
+    const banner = screen.getByRole("alert");
+    expect(banner).toHaveTextContent("Credential problem");
+    expect(
+      within(banner).getByRole("button", { name: "Reconnect" }),
+    ).toBeInTheDocument();
+
+    // reconnect routes to the connect flow
+    fireEvent.click(within(banner).getByRole("button", { name: "Reconnect" }));
+    expect(
+      screen.getByRole("button", { name: "Connect DeepSeek" }),
+    ).toBeInTheDocument();
+  },
+);
+
+test.each(["timeout", "network_error", "rate_limited", "provider_http_error"])(
+  "retryable error %s renders a warn status banner whose retry calls ipc.refresh",
+  async (code) => {
+    vi.mocked(ipc.getOverview).mockResolvedValue(shellOverview);
+    vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
+    vi.mocked(ipc.getRefreshStatus).mockResolvedValue(
+      refreshStatusWith({ code, message: "Temporary problem" }),
+    );
+    render(<App />);
+    await screen.findByText("Atlas");
+
+    // role=status — but the account status line is one too; scope via the text
+    const banner = screen.getByText("Temporary problem").closest(".banner");
+    expect(banner).toHaveAttribute("role", "status");
+    const retry = within(banner as HTMLElement).getByRole("button", {
+      name: "Retry refresh",
+    });
+    fireEvent.click(retry);
+    expect(ipc.refresh).toHaveBeenCalled();
+  },
+);
+
+test("loading state renders the layout-preserving skeleton", async () => {
+  vi.mocked(ipc.getOverview).mockReturnValue(new Promise(() => {}));
+  vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
+  render(<App />);
+  expect(
+    await screen.findByRole("status", { name: "Loading accounts…" }),
+  ).toBeInTheDocument();
+});
+
+test("hero empty state offers add-account and load-demo alongside the list empty card", async () => {
+  vi.mocked(ipc.getOverview).mockResolvedValue({ demo: true, accounts: [] });
+  vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
+  render(<App />);
+  expect(await screen.findByText("No accounts yet")).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      "Connect a read-only provider account, or load offline demo data to explore the overview.",
+    ),
+  ).toBeInTheDocument();
+  // the list empty card copy stays (legacy suite locks it)
+  expect(screen.getByText("No accounts to show")).toBeInTheDocument();
+});
+
+test("tray panel rows expand with source details, balances and the low line", async () => {
+  vi.mocked(ipc.getOverview).mockResolvedValue({
+    demo: true,
+    accounts: [
+      {
+        accountId: "account-1",
+        providerName: "Atlas",
+        alias: "First",
+        snapshot: {
+          observedAt: "2026-01-01T00:00:00Z",
+          source: "demo",
+          balanceSufficient: true,
+          balances: [
+            { amount: "24.50", currency: "USD", kind: "total" },
+            { amount: "10.00", currency: "USD", kind: "granted" },
+            { amount: "5.00", currency: "USD", kind: "topped_up" },
+          ],
+          windows: [
+            {
+              windowId: "main",
+              label: "Main",
+              unit: "request",
+              period: { kind: "rolling", seconds: 18000 },
+              used: "90",
+              remaining: "10",
+              limit: "100",
+              usedPercent: 90,
+              remainingPercent: 10,
+              resetAt: null,
+              nextRecoveryAt: null,
+            },
+          ],
+        },
+      },
+    ],
+  });
+  vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
+  render(<App />);
+  await screen.findByText("Atlas");
+  fireEvent.click(
+    within(
+      screen.getByRole("navigation", { name: "Primary navigation" }),
+    ).getByRole("button", { name: "Tray panel" }),
+  );
+
+  const panel = screen.getByLabelText("Tray quick panel");
+  const expand = within(panel).getByRole("button", {
+    name: "Expand Atlas details",
+  });
+  expect(expand).toHaveAttribute("aria-expanded", "false");
+
+  fireEvent.click(expand);
+  expect(
+    within(panel).getByRole("button", { name: "Collapse Atlas details" }),
+  ).toHaveAttribute("aria-expanded", "true");
+  expect(within(panel).getByText("Source")).toBeVisible();
+  expect(within(panel).getByText("Last updated")).toBeVisible();
+  expect(within(panel).getByText("Interval")).toBeVisible();
+  // balances: one total line per currency + one aggregate splits line
+  expect(
+    within(panel).getByText("Available balance · USD"),
+  ).toBeInTheDocument();
+  expect(within(panel).getByText("USD")).toBeInTheDocument();
+  expect(
+    within(panel).getByText(
+      "Granted balance USD 10.00 · Topped-up balance USD 5.00",
+    ),
+  ).toBeInTheDocument();
+  // low quota hint row
+  expect(
+    within(panel).getByText("Low · below 15% threshold"),
+  ).toBeInTheDocument();
+  // expanded details must not link to an account detail page
+  expect(within(panel).queryByRole("link")).toBeNull();
+  expect(
+    within(panel).queryByText(/open account detail/i),
+  ).not.toBeInTheDocument();
+
+  // pin button drives set_panel_pinned with aria-pressed
+  const pin = within(panel).getByRole("button", { name: "Pin panel" });
+  expect(pin).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(pin);
+  expect(ipc.setPanelPinned).toHaveBeenCalledWith(true);
+
+  // footer actions
+  expect(
+    within(panel).getByRole("button", { name: "Open dashboard" }),
+  ).toBeInTheDocument();
+  expect(
+    within(panel).getByRole("button", { name: "Add account" }),
+  ).toBeInTheDocument();
+});
+
+test("settings appearance cards and language choice apply immediately", async () => {
+  mockShellOverview();
+  render(<App />);
+  await screen.findByText("Atlas");
+  fireEvent.click(
+    within(
+      screen.getByRole("navigation", { name: "Primary navigation" }),
+    ).getByRole("button", { name: "Settings" }),
+  );
+
+  // general panel: language radios (native click toggles radio state)
+  const languageGroup = screen.getByRole("radiogroup", { name: "Language" });
+  const chinese = within(languageGroup).getByRole("radio", {
+    name: "Chinese",
+  }) as HTMLInputElement;
+  chinese.click();
+  expect(document.documentElement.lang).toBe("zh-CN");
+  // UI is Chinese now — the English radio is labelled 英文
+  (
+    within(languageGroup).getByRole("radio", {
+      name: "英文",
+    }) as HTMLInputElement
+  ).click();
+  expect(document.documentElement.lang).toBe("en-US");
+
+  // appearance panel: three theme preview cards, applied immediately
+  fireEvent.click(
+    within(
+      screen.getByRole("navigation", { name: "Settings sections" }),
+    ).getByRole("button", { name: "Appearance" }),
+  );
+  const themeGroup = screen.getByRole("radiogroup", { name: "Theme" });
+  (
+    within(themeGroup).getByRole("radio", {
+      name: "Light",
+    }) as HTMLInputElement
+  ).click();
+  expect(document.documentElement).toHaveAttribute("data-theme", "light");
+
+  // unimplemented sections show Planned instead of dead controls
+  fireEvent.click(
+    within(
+      screen.getByRole("navigation", { name: "Settings sections" }),
+    ).getByRole("button", { name: "Notifications" }),
+  );
+  expect(screen.getByText("Planned")).toBeInTheDocument();
+});
+
+test("tray alert count matches the row status pills including balance-only lows", async () => {
+  // DeepSeek shape from the review: no windows, balances present,
+  // balanceSufficient false — accountStatus rule ④ says low
+  vi.mocked(ipc.getOverview).mockResolvedValue({
+    demo: true,
+    accounts: [
+      {
+        accountId: "account-1",
+        providerName: "DeepSeek",
+        alias: "Balance",
+        snapshot: {
+          observedAt: "2026-01-01T00:00:00Z",
+          source: "official_api",
+          balanceSufficient: false,
+          balances: [{ currency: "USD", amount: "0", kind: "total" }],
+          windows: [],
+        },
+      },
+      {
+        accountId: "account-2",
+        providerName: "Atlas",
+        alias: "Fine",
+        snapshot: {
+          observedAt: "2026-01-01T00:00:00Z",
+          source: "demo",
+          balanceSufficient: null,
+          balances: [],
+          windows: [
+            {
+              windowId: "main",
+              label: "Main",
+              unit: "request",
+              period: { kind: "fixed" },
+              used: "50",
+              remaining: "50",
+              limit: "100",
+              usedPercent: 50,
+              remainingPercent: 50,
+              resetAt: null,
+              nextRecoveryAt: null,
+            },
+          ],
+        },
+      },
+    ],
+  });
+  vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
+  render(<App />);
+  await screen.findByText("DeepSeek");
+  fireEvent.click(
+    within(
+      screen.getByRole("navigation", { name: "Primary navigation" }),
+    ).getByRole("button", { name: "Tray panel" }),
+  );
+
+  const panel = screen.getByLabelText("Tray quick panel");
+  // summary counts by accountStatus — the balance-only low must be counted
+  expect(within(panel).getByText("2 accounts · 1 alert")).toBeInTheDocument();
+  // …and the row pill agrees (same rule chain)
+  expect(within(panel).getByText("Low")).toBeInTheDocument();
+  expect(within(panel).getByText("Normal")).toBeInTheDocument();
+  // the notification dot + entry use the same account-level source
+  expect(
+    document.querySelector("[data-notify-trigger] .notify-dot"),
+  ).not.toBeNull();
+});
+
+test("tray quota-view tabs switch with arrow keys", async () => {
+  mockShellOverview();
+  render(<App />);
+  await screen.findByText("Atlas");
+  fireEvent.click(
+    within(
+      screen.getByRole("navigation", { name: "Primary navigation" }),
+    ).getByRole("button", { name: "Tray panel" }),
+  );
+  const tablist = within(screen.getByLabelText("Tray quick panel")).getByRole(
+    "tablist",
+    { name: "Quota view" },
+  );
+  const remainingTab = within(tablist).getByRole("tab", { name: "Remaining" });
+  const usedTab = within(tablist).getByRole("tab", { name: "Used" });
+  expect(remainingTab).toHaveAttribute("aria-selected", "true");
+
+  fireEvent.keyDown(remainingTab, { key: "ArrowRight" });
+  expect(usedTab).toHaveAttribute("aria-selected", "true");
+  expect(usedTab).toHaveFocus();
+
+  fireEvent.keyDown(usedTab, { key: "ArrowLeft" });
+  expect(remainingTab).toHaveAttribute("aria-selected", "true");
+  expect(remainingTab).toHaveFocus();
+});

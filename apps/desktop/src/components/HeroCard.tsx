@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import type { Overview } from "../generated/types";
-import { t, type Language } from "../i18n";
+import { copy, pick, t, type Language } from "../i18n";
 import {
   focusWindow,
   heroWindowRows,
@@ -18,12 +18,15 @@ type HeroCardProps = {
   onViewChange: (view: QuotaView) => void;
   language: Language;
   valueStrings: ValueStrings;
+  onAddAccount: () => void;
+  onLoadDemo: () => void;
 };
 
 /**
  * Hero quota-focus card (views.js renderHero): kicker + preview chip, the
  * remaining/used segmented control (role=tablist), the 64px focus number with
- * account and window context, the 6×8 dot chart and the footnote.
+ * account and window context, the 6×8 dot chart and the footnote. With no
+ * accounts it renders the hero empty state (views.js:212-228).
  */
 export function HeroCard({
   overview,
@@ -31,6 +34,8 @@ export function HeroCard({
   onViewChange,
   language,
   valueStrings,
+  onAddAccount,
+  onLoadDemo,
 }: HeroCardProps) {
   const tabRefs = useRef<Record<QuotaView, HTMLButtonElement | null>>({
     remaining: null,
@@ -120,79 +125,107 @@ export function HeroCard({
           ))}
         </div>
       </div>
-      <div className="hero-body">
-        <div className="hero-focus">
-          {focus === null ? (
-            <>
-              <div className="hero-number is-unknown num">—</div>
-              <div className="hero-meta">
-                <div className="hero-account">
-                  {t(
-                    language,
-                    "所有窗口的剩余与已用均未报告",
-                    "No window reports this value",
-                  )}
-                </div>
-                <div className="hero-window">
-                  {t(
-                    language,
-                    "未知不等于零：保持 — 显示，等待供应商返回可用数据。",
-                    "Unknown is not zero: stays as — until the provider reports a value.",
-                  )}
-                </div>
-              </div>
-            </>
-          ) : (
-            <>
-              {/* split spans keep "12%" out of exact text matching (rows own those) */}
-              <div className="hero-number num">
-                <span className="hero-val">{Math.round(focus.value)}</span>
-                <span className="pct">%</span>
-              </div>
-              <div className="hero-meta">
-                {/* one text node: provider names and aliases must stay unique
-                    to the rows for exact-text queries */}
-                <div className="hero-account">
-                  {`${focus.account.providerName} · ${focus.account.alias}`}
-                </div>
-                <div className="hero-window">
-                  {`${quotaLabel(focus.window, language)} · ${windowValueText(focus.window, view, language, valueStrings)}`}
-                  {isLow && (
-                    <span className="chip">
+      {accounts.length === 0 ? (
+        <div className="hero-empty">
+          <div>
+            <h2>{pick(copy.emptyHeroTitle, language)}</h2>
+            <p>{pick(copy.emptyHeroBody, language)}</p>
+          </div>
+          <div className="empty-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={onAddAccount}
+            >
+              <span aria-hidden="true">+</span>
+              {pick(copy.addAccount, language)}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={onLoadDemo}
+            >
+              {pick(copy.loadDemo, language)}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="hero-body">
+            <div className="hero-focus">
+              {focus === null ? (
+                <>
+                  <div className="hero-number is-unknown num">—</div>
+                  <div className="hero-meta">
+                    <div className="hero-account">
                       {t(
                         language,
-                        `低于 ${LOW_THRESHOLD}% 预警线`,
-                        `Below ${LOW_THRESHOLD}% threshold`,
+                        "所有窗口的剩余与已用均未报告",
+                        "No window reports this value",
                       )}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-        <DotChart columns={columns} language={language} />
-      </div>
-      <div className="hero-foot">
-        <span
-          title={t(
-            language,
-            "每列一个窗口，点数与占比成正比（每点约 2.1%）",
-            "One column per window; dots scale with share (~2.1% each)",
-          )}
-        >
-          {t(
-            language,
-            "点阵 · 每列一个窗口 · 每点约 2.1%",
-            "Dots · one column per window · ~2.1% each",
-          )}
-        </span>
-        <span>
-          {language === "zh"
-            ? `${rows.length} 个窗口 · ${accounts.length} 个账户`
-            : `${rows.length} ${rows.length === 1 ? "window" : "windows"} · ${accounts.length} ${accounts.length === 1 ? "account" : "accounts"}`}
-        </span>
-      </div>
+                    </div>
+                    <div className="hero-window">
+                      {t(
+                        language,
+                        "未知不等于零：保持 — 显示，等待供应商返回可用数据。",
+                        "Unknown is not zero: stays as — until the provider reports a value.",
+                      )}
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {/* split spans keep "12%" out of exact text matching (rows own those) */}
+                  <div className="hero-number num">
+                    <span className="hero-val">{Math.round(focus.value)}</span>
+                    <span className="pct">%</span>
+                  </div>
+                  <div className="hero-meta">
+                    {/* one text node: provider names and aliases must stay unique
+                    to the rows for exact-text queries */}
+                    <div className="hero-account">
+                      {`${focus.account.providerName} · ${focus.account.alias}`}
+                    </div>
+                    <div className="hero-window">
+                      {`${quotaLabel(focus.window, language)} · ${windowValueText(focus.window, view, language, valueStrings)}`}
+                      {isLow && (
+                        <span className="chip">
+                          {t(
+                            language,
+                            `低于 ${LOW_THRESHOLD}% 预警线`,
+                            `Below ${LOW_THRESHOLD}% threshold`,
+                          )}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+            <DotChart columns={columns} language={language} />
+          </div>
+          <div className="hero-foot">
+            <span
+              title={t(
+                language,
+                "每列一个窗口，点数与占比成正比（每点约 2.1%）",
+                "One column per window; dots scale with share (~2.1% each)",
+              )}
+            >
+              {t(
+                language,
+                "点阵 · 每列一个窗口 · 每点约 2.1%",
+                "Dots · one column per window · ~2.1% each",
+              )}
+            </span>
+            <span>
+              {language === "zh"
+                ? `${rows.length} 个窗口 · ${accounts.length} 个账户`
+                : `${rows.length} ${rows.length === 1 ? "window" : "windows"} · ${accounts.length} ${accounts.length === 1 ? "account" : "accounts"}`}
+            </span>
+          </div>
+        </>
+      )}
     </section>
   );
 }

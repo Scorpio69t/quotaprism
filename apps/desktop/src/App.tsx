@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowDownRight,
-  ArrowUpRight,
-  CircleHelp,
-  Pin,
+  Plus,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -20,6 +18,7 @@ import type { ConnectProviderId } from "./ConnectProvider";
 import { ipc } from "./ipc";
 import { localeFor, type Language } from "./i18n";
 import {
+  accountStatus,
   evidenceStatusFor,
   markClassFor as markClassForId,
   type EvidenceStatus,
@@ -33,6 +32,10 @@ import { StatusOverviewCard } from "./components/StatusOverviewCard";
 import { QuickActionsCard } from "./components/QuickActionsCard";
 import { VaultCard } from "./components/VaultCard";
 import { Toast, type ToastItem } from "./components/Toast";
+import { Banner, bannerToneFor } from "./components/Banner";
+import { Skeleton } from "./components/Skeleton";
+import { TrayPanel } from "./components/TrayPanel";
+import { copy, pick } from "./i18n";
 
 const panel = new URLSearchParams(window.location.search).has("panel");
 
@@ -60,7 +63,7 @@ type Copy = {
   reloadDemo: string;
 };
 
-const copy: Record<Language, Copy> = {
+const rowCopy: Record<Language, Copy> = {
   en: {
     remaining: "Remaining",
     used: "Used",
@@ -149,7 +152,12 @@ export function filterAccounts(
   });
 }
 
-/** Low-quota alerts for the notifications popover (remaining ≤ 15%, worst window per account). */
+/**
+ * Low-quota alerts for the notifications popover — one entry per account whose
+ * accountStatus() is low (same source as the status pills and the tray/overview
+ * counters): window lows describe the worst percentage, balance-only lows
+ * (rule ④) surface the insufficient-balance note.
+ */
 function lowAlertsFor(
   overview: Overview | null,
   language: Language,
@@ -157,11 +165,23 @@ function lowAlertsFor(
   if (!overview) return [];
   const alerts: LowAlert[] = [];
   for (const account of overview.accounts) {
+    if (accountStatus(account) !== "low") continue;
     const lows = account.snapshot.windows.filter(
       (window) =>
         window.remainingPercent !== null && window.remainingPercent <= 15,
     );
-    if (lows.length === 0) continue;
+    const title = `${account.providerName} · ${account.alias}`;
+    if (lows.length === 0) {
+      alerts.push({
+        accountId: account.accountId,
+        title,
+        description:
+          language === "zh"
+            ? "余额不足以调用 API"
+            : "Balance insufficient for API calls",
+      });
+      continue;
+    }
     const worst = lows.reduce((min, window) =>
       (window.remainingPercent ?? 101) < (min.remainingPercent ?? 101)
         ? window
@@ -170,7 +190,7 @@ function lowAlertsFor(
     const percent = Math.round(worst.remainingPercent ?? 0);
     alerts.push({
       accountId: account.accountId,
-      title: `${account.providerName} · ${account.alias}`,
+      title,
       description:
         language === "zh"
           ? `剩余 ${percent}%，低于 15% 预警阈值。`
@@ -204,6 +224,7 @@ type OverviewBodyProps = {
   hasUnknownPercentage: boolean;
   onConnect: (provider: ConnectProviderId) => void;
   onRetry: () => void;
+  onRetryRefresh: () => void;
   onReload: () => void;
   onRefreshAll: () => void;
   onAddAccount: () => void;
@@ -269,6 +290,7 @@ function OverviewBody({
   hasUnknownPercentage,
   onConnect,
   onRetry,
+  onRetryRefresh,
   onReload,
   onRefreshAll,
   onAddAccount,
@@ -348,31 +370,33 @@ function OverviewBody({
           </span>
         </div>
       )}
-      {refreshStatus?.stale && refreshStatus.error && (
-        <div className="error-notice stale-notice" role="status">
-          <CircleHelp size={17} />
-          <span>
-            {language === "zh"
-              ? "正在显示上次成功的数据。"
-              : "Showing the last successful data."}{" "}
-            {refreshStatus.error.message}
-          </span>
-          <button
-            type="button"
-            disabled={refreshStatus.inFlight}
-            onClick={onRetry}
-          >
-            {language === "zh" ? "重试刷新" : "Retry refresh"}
-          </button>
-        </div>
+      {refreshStatus?.error && (
+        <Banner
+          tone={bannerToneFor(refreshStatus.error.code)}
+          actionLabel={
+            bannerToneFor(refreshStatus.error.code) === "danger"
+              ? pick(copy.reconnect, language)
+              : pick(copy.retryRefresh, language)
+          }
+          actionDisabled={refreshStatus.inFlight}
+          onAction={
+            bannerToneFor(refreshStatus.error.code) === "danger"
+              ? onAddAccount
+              : onRetryRefresh
+          }
+        >
+          {`${refreshStatus.stale ? `${pick(copy.stalePrefix, language)} ` : ""}${refreshStatus.error.message}`}
+        </Banner>
       )}
-      {overview && overview.accounts.length > 0 && (
+      {overview && (
         <HeroCard
           overview={overview}
           view={quotaView}
           onViewChange={setQuotaView}
           language={language}
           valueStrings={t}
+          onAddAccount={onAddAccount}
+          onLoadDemo={onReload}
         />
       )}
       <AccountList
@@ -438,29 +462,15 @@ function OverviewBody({
         />
       )}
       {error && error !== refreshStatus?.error?.message && (
-        <div className="error-notice" role="alert">
-          <CircleHelp size={17} />
-          <span>
-            {overview
-              ? language === "zh"
-                ? "正在显示之前的数据。"
-                : "Showing previous data. "
-              : ""}
-            {language === "zh"
-              ? "无法更新账户："
-              : "Could not update accounts: "}
-            {error}
-          </span>
-          <button onClick={onRetry}>
-            {language === "zh" ? "重试" : "Try again"}
-          </button>
-        </div>
+        <Banner
+          tone="danger"
+          actionLabel={pick(copy.tryAgain, language)}
+          onAction={onRetry}
+        >
+          {`${overview ? pick(copy.previousPrefix, language) : ""}${pick(copy.couldNotUpdate, language)}${error}`}
+        </Banner>
       )}
-      {loading && !overview && (
-        <p className="loading" role="status">
-          {language === "zh" ? "正在加载账户…" : "Loading accounts…"}
-        </p>
-      )}
+      {loading && !overview && <Skeleton language={language} />}
       {overview && overview.accounts.length === 0 && !loading && !error && (
         <div className="empty-state" role="status">
           <div className="empty-state-mark" aria-hidden="true">
@@ -468,6 +478,10 @@ function OverviewBody({
           </div>
           <strong>{t.emptyTitle}</strong>
           <p>{t.emptyDescription}</p>
+          <button className="empty-state-action" onClick={onAddAccount}>
+            <Plus size={14} />
+            {pick(copy.addAccount, language)}
+          </button>
           <button className="empty-state-action" onClick={onReload}>
             <RefreshCw size={14} />
             {t.reloadDemo}
@@ -522,62 +536,6 @@ function OverviewBody({
   );
 }
 
-const settingsSections: Array<{
-  id: string;
-  zh: string;
-  en: string;
-  descZh: string;
-  descEn: string;
-}> = [
-  {
-    id: "general",
-    zh: "常规",
-    en: "General",
-    descZh: "语言、刷新节奏与启动行为。变更会立刻应用到本次原型会话。",
-    descEn:
-      "Language, refresh cadence, and launch behavior. Changes apply immediately in this prototype session.",
-  },
-  {
-    id: "appearance",
-    zh: "外观",
-    en: "Appearance",
-    descZh: "深色为主视觉，浅色为配套主题；两套主题共享同一语义 token。",
-    descEn:
-      "Dark is the primary look; light is the companion theme. Both share the same semantic tokens.",
-  },
-  {
-    id: "accounts",
-    zh: "账户",
-    en: "Accounts",
-    descZh: "停用后自动刷新会跳过该账户；凭据引用与快照仍然保留。",
-    descEn:
-      "Disabled accounts are skipped by scheduled refreshes; their credential reference and snapshot remain.",
-  },
-  {
-    id: "notifications",
-    zh: "通知",
-    en: "Notifications",
-    descZh: "只对已成功刷新且未过期的快照进行提醒；未知值不触发预警。",
-    descEn:
-      "Alerts are driven only by fresh, successfully refreshed snapshots; unknown values never trigger alerts.",
-  },
-  {
-    id: "privacy",
-    zh: "数据与隐私",
-    en: "Data & privacy",
-    descZh: "所有账户元数据、快照与设置只保存在本机；凭据只进入系统凭据库。",
-    descEn:
-      "Account metadata, snapshots, and settings stay local; credentials go only to the OS credential store.",
-  },
-  {
-    id: "about",
-    zh: "关于",
-    en: "About",
-    descZh: "本地优先的 AI 额度与订阅监控应用。",
-    descEn: "A local-first monitor for AI quotas and subscriptions.",
-  },
-];
-
 export function App() {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -609,7 +567,7 @@ export function App() {
   const [refreshStatus, setRefreshStatus] = useState<RefreshStatus | null>(
     null,
   );
-  const t = copy[language];
+  const t = rowCopy[language];
 
   useEffect(() => {
     const media = window.matchMedia?.("(prefers-color-scheme: light)");
@@ -731,13 +689,12 @@ export function App() {
       setError(message(reason));
     }
   };
+  // Account-level low count — same accountStatus() source as the row status
+  // pills and the status-overview card (window-only counting missed the
+  // balance-only low case of rule ④).
   const lowCount = overview
-    ? overview.accounts.filter((account) =>
-        account.snapshot.windows.some(
-          (item) =>
-            item.remainingPercent !== null && item.remainingPercent <= 15,
-        ),
-      ).length
+    ? overview.accounts.filter((account) => accountStatus(account) === "low")
+        .length
     : null;
   const hasDemo =
     overview?.accounts.some((account) => account.snapshot.source === "demo") ??
@@ -787,6 +744,18 @@ export function App() {
   }
 
   const lowAlerts = lowAlertsFor(overview, language);
+
+  const trayAccountList = (accounts ?? []).map(({ account }) => account);
+  const latestObservedAt =
+    overview && overview.accounts.length
+      ? overview.accounts.reduce(
+          (latest, account) =>
+            account.snapshot.observedAt > latest
+              ? account.snapshot.observedAt
+              : latest,
+          overview.accounts[0].snapshot.observedAt,
+        )
+      : null;
 
   const pushToast = useCallback((message: string) => {
     toastSeq.current += 1;
@@ -862,6 +831,12 @@ export function App() {
     setTheme(resolved === "dark" ? "light" : "dark");
   };
 
+  const currentSection =
+    copy.settingsSections.find((section) => section.id === settingsSection) ??
+    copy.settingsSections[0];
+  const onLanguageChange = setLanguage;
+  const onThemeChange = setTheme;
+
   const overviewBody = (
     <OverviewBody
       panel={panel}
@@ -887,6 +862,7 @@ export function App() {
       hasUnknownPercentage={hasUnknownPercentage}
       onConnect={(provider) => openConnect(provider)}
       onRetry={() => void (refreshStatus?.stale ? action(ipc.refresh) : load())}
+      onRetryRefresh={() => void action(ipc.refresh)}
       onReload={() => void load()}
       onRefreshAll={() => void action(ipc.refresh)}
       onAddAccount={() => openConnect(null)}
@@ -902,146 +878,32 @@ export function App() {
     return (
       <>
         <div className="app panel">
-          <main className="content">
-            <header className="topbar">
-              <div className="compact-brand">
-                <span className="brand-icon">◇</span>
-                <strong>QuotaPrism</strong>
-              </div>
-              <div className="top-actions">
-                <label className="appearance-control">
-                  <span className="sr-only">
-                    {language === "zh" ? "语言" : "Language"}
-                  </span>
-                  <select
-                    aria-label={language === "zh" ? "语言" : "Language"}
-                    value={language}
-                    onChange={(event) =>
-                      setLanguage(event.target.value === "zh" ? "zh" : "en")
-                    }
-                  >
-                    <option value="en">English</option>
-                    <option value="zh">中文</option>
-                  </select>
-                </label>
-                <label className="appearance-control">
-                  <span className="sr-only">
-                    {language === "zh" ? "主题" : "Theme"}
-                  </span>
-                  <select
-                    aria-label={language === "zh" ? "主题" : "Theme"}
-                    value={theme}
-                    onChange={(event) =>
-                      setTheme(
-                        event.target.value === "light"
-                          ? "light"
-                          : event.target.value === "dark"
-                            ? "dark"
-                            : "system",
-                      )
-                    }
-                  >
-                    <option value="system">
-                      {language === "zh" ? "跟随系统" : "System"}
-                    </option>
-                    <option value="light">
-                      {language === "zh" ? "浅色" : "Light"}
-                    </option>
-                    <option value="dark">
-                      {language === "zh" ? "深色" : "Dark"}
-                    </option>
-                  </select>
-                </label>
-                {hasDemo && (
-                  <span className="demo-pill">
-                    <Sparkles size={12} />{" "}
-                    {hasReal
-                      ? language === "zh"
-                        ? "包含演示"
-                        : "INCLUDES DEMO"
-                      : language === "zh"
-                        ? "演示模式"
-                        : "DEMO MODE"}
-                  </span>
-                )}
-                <button
-                  className={`icon-button ${pinned ? "selected" : ""}`}
-                  title={
-                    pinned
-                      ? language === "zh"
-                        ? "取消固定面板"
-                        : "Unpin panel"
-                      : language === "zh"
-                        ? "固定面板"
-                        : "Pin panel"
-                  }
-                  aria-label={
-                    pinned
-                      ? language === "zh"
-                        ? "取消固定面板"
-                        : "Unpin panel"
-                      : language === "zh"
-                        ? "固定面板"
-                        : "Pin panel"
-                  }
-                  aria-pressed={pinned}
-                  onClick={() =>
-                    void action(async () => {
-                      await ipc.setPanelPinned(!pinned);
-                      setPinned(!pinned);
-                    })
-                  }
-                >
-                  <Pin size={16} />
-                </button>
-                <button
-                  className="icon-button"
-                  title={
-                    hasReal
-                      ? language === "zh"
-                        ? "刷新账户"
-                        : "Refresh accounts"
-                      : language === "zh"
-                        ? "刷新演示数据"
-                        : "Refresh demo"
-                  }
-                  aria-label={
-                    hasReal
-                      ? language === "zh"
-                        ? "刷新账户"
-                        : "Refresh accounts"
-                      : language === "zh"
-                        ? "刷新演示数据"
-                        : "Refresh demo"
-                  }
-                  disabled={refreshStatus?.inFlight}
-                  onClick={() => void action(ipc.refresh)}
-                >
-                  <RefreshCw size={16} />
-                </button>
-              </div>
-            </header>
-            <div className="content-scroll">{overviewBody}</div>
-            <footer className="panel-footer">
-              <span>
-                <span className="status-dot" />{" "}
-                {hasReal
-                  ? language === "zh"
-                    ? "已保存的账户"
-                    : "Saved accounts"
-                  : language === "zh"
-                    ? "离线演示"
-                    : "Offline demo"}
-              </span>
-              <button
-                className="open-button"
-                onClick={() => void action(ipc.showDashboard)}
-              >
-                {language === "zh" ? "打开仪表盘" : "Open dashboard"}{" "}
-                <ArrowUpRight size={15} />
-              </button>
-            </footer>
-          </main>
+          <TrayPanel
+            accounts={trayAccountList}
+            language={language}
+            view={quotaView}
+            onViewChange={setQuotaView}
+            accountSort={accountSort}
+            onAccountSortChange={setAccountSort}
+            hasDemo={hasDemo}
+            stale={refreshStatus?.stale ?? false}
+            lowCount={lowCount ?? 0}
+            updatedAt={latestObservedAt}
+            pinned={pinned}
+            refreshInFlight={refreshStatus?.inFlight ?? false}
+            markClassFor={markClassFor}
+            evidenceFor={evidenceFor}
+            onRefresh={() => void action(ipc.refresh)}
+            onTogglePin={() =>
+              void action(async () => {
+                await ipc.setPanelPinned(!pinned);
+                setPinned(!pinned);
+              })
+            }
+            onOpenSettings={() => void action(ipc.showDashboard)}
+            onOpenDashboard={() => void action(ipc.showDashboard)}
+            onAddAccount={() => void action(ipc.showDashboard)}
+          />
         </div>
         <Toast items={toasts} onDismiss={dismissToast} />
       </>
@@ -1097,88 +959,44 @@ export function App() {
                 {view === "tray" && (
                   <div className="tray-stage">
                     <div className="tray-notes">
-                      <h2>
-                        {language === "zh"
-                          ? "托盘快捷面板"
-                          : "Tray quick panel"}
-                      </h2>
-                      <p>
-                        {language === "zh"
-                          ? "贴近系统托盘的轻量窗口：一眼查看剩余与预警，展开账户详情，或跳转到完整仪表盘。"
-                          : "A lightweight panel anchored to the system tray: glance at remaining quota and alerts, expand an account, or jump to the full dashboard."}
-                      </p>
+                      <h2>{pick(copy.trayPanel, language)}</h2>
+                      <p>{pick(copy.trayNotes, language)}</p>
                     </div>
-                    <section
-                      className="tray-mock"
-                      aria-label={
-                        language === "zh" ? "托盘快捷面板" : "Tray quick panel"
+                    <TrayPanel
+                      accounts={trayAccountList}
+                      language={language}
+                      view={quotaView}
+                      onViewChange={setQuotaView}
+                      accountSort={accountSort}
+                      onAccountSortChange={setAccountSort}
+                      hasDemo={hasDemo}
+                      stale={refreshStatus?.stale ?? false}
+                      lowCount={lowCount ?? 0}
+                      updatedAt={latestObservedAt}
+                      pinned={pinned}
+                      refreshInFlight={refreshStatus?.inFlight ?? false}
+                      markClassFor={markClassFor}
+                      evidenceFor={evidenceFor}
+                      onRefresh={() => void action(ipc.refresh)}
+                      onTogglePin={() =>
+                        void action(async () => {
+                          await ipc.setPanelPinned(!pinned);
+                          setPinned(!pinned);
+                        })
                       }
-                    >
-                      <div className="tray-brand-row">
-                        <span className="brand-icon">◇</span>
-                        <strong>QuotaPrism</strong>
-                        {hasDemo && (
-                          <span className="chip">
-                            {language === "zh" ? "Demo" : "Demo"}
-                          </span>
-                        )}
-                      </div>
-                      <div className="tray-title">
-                        {overview
-                          ? language === "zh"
-                            ? `${overview.accounts.length} 个账户 · ${lowCount ?? 0} 个预警`
-                            : `${overview.accounts.length} accounts · ${lowCount ?? 0} alerts`
-                          : language === "zh"
-                            ? "还没有账户"
-                            : "No accounts yet"}
-                      </div>
-                      <div className="tray-sub">
-                        {language === "zh"
-                          ? "本地 · 只读监控"
-                          : "Local · read-only"}
-                      </div>
-                      <div className="tray-list">
-                        {(accounts ?? []).map(({ account }) => (
-                          <div className="tray-acc" key={account.accountId}>
-                            <span
-                              className={
-                                markClassFor(account)
-                                  ? `provider-mark sm ${markClassFor(account)}`
-                                  : "provider-mark sm"
-                              }
-                              aria-hidden="true"
-                            >
-                              {account.providerName.charAt(0)}
-                            </span>
-                            <div className="tray-acc-text">
-                              <strong>{account.providerName}</strong>
-                              <span>{account.alias}</span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                      <div className="tray-foot">
-                        <button
-                          type="button"
-                          className="open-button"
-                          onClick={() => setView("overview")}
-                        >
-                          {language === "zh" ? "打开仪表盘" : "Open dashboard"}{" "}
-                          <ArrowUpRight size={15} />
-                        </button>
-                      </div>
-                    </section>
+                      onOpenSettings={() => setView("settings")}
+                      onOpenDashboard={() => setView("overview")}
+                      onAddAccount={() => openConnect(null)}
+                    />
                   </div>
                 )}
                 {view === "settings" && (
                   <div className="settings-layout">
                     <nav
                       className="settings-nav"
-                      aria-label={
-                        language === "zh" ? "设置分类" : "Settings sections"
-                      }
+                      aria-label={pick(copy.settingsNavLabel, language)}
                     >
-                      {settingsSections.map((section) => (
+                      {copy.settingsSections.map((section) => (
                         <button
                           key={section.id}
                           type="button"
@@ -1190,32 +1008,90 @@ export function App() {
                           }
                           onClick={() => setSettingsSection(section.id)}
                         >
-                          {language === "zh" ? section.zh : section.en}
+                          {pick(section.label, language)}
                         </button>
                       ))}
                     </nav>
                     <div className="settings-content">
                       <section className="settings-panel">
                         <div className="settings-panel-head">
-                          <h2>
-                            {language === "zh"
-                              ? settingsSections.find(
-                                  (section) => section.id === settingsSection,
-                                )?.zh
-                              : settingsSections.find(
-                                  (section) => section.id === settingsSection,
-                                )?.en}
-                          </h2>
-                          <p>
-                            {language === "zh"
-                              ? settingsSections.find(
-                                  (section) => section.id === settingsSection,
-                                )?.descZh
-                              : settingsSections.find(
-                                  (section) => section.id === settingsSection,
-                                )?.descEn}
-                          </p>
+                          <h2>{pick(currentSection.label, language)}</h2>
+                          <p>{pick(currentSection.desc, language)}</p>
                         </div>
+                        {currentSection.implemented &&
+                        currentSection.id === "general" ? (
+                          <div className="setting-row">
+                            <div className="sr-text">
+                              <strong>
+                                {pick(copy.languageLabel, language)}
+                              </strong>
+                            </div>
+                            <div
+                              className="setting-control"
+                              role="radiogroup"
+                              aria-label={pick(copy.languageLabel, language)}
+                            >
+                              <label className="radio-option">
+                                <input
+                                  type="radio"
+                                  name="settings-language"
+                                  checked={language === "en"}
+                                  onChange={() => onLanguageChange("en")}
+                                />
+                                <span>{pick(copy.english, language)}</span>
+                              </label>
+                              <label className="radio-option">
+                                <input
+                                  type="radio"
+                                  name="settings-language"
+                                  checked={language === "zh"}
+                                  onChange={() => onLanguageChange("zh")}
+                                />
+                                <span>{pick(copy.chinese, language)}</span>
+                              </label>
+                            </div>
+                          </div>
+                        ) : currentSection.implemented ? (
+                          <div
+                            className="theme-cards"
+                            role="radiogroup"
+                            aria-label={pick(copy.themeLabel, language)}
+                          >
+                            {(["dark", "light", "system"] as const).map(
+                              (option) => (
+                                <label className="theme-card" key={option}>
+                                  <input
+                                    type="radio"
+                                    name="settings-theme"
+                                    checked={theme === option}
+                                    onChange={() => onThemeChange(option)}
+                                  />
+                                  <span
+                                    className={`theme-preview tp-${option}`}
+                                    aria-hidden="true"
+                                  />
+                                  <span>
+                                    {pick(
+                                      option === "dark"
+                                        ? copy.themeDark
+                                        : option === "light"
+                                          ? copy.themeLight
+                                          : copy.themeSystem,
+                                      language,
+                                    )}
+                                  </span>
+                                </label>
+                              ),
+                            )}
+                          </div>
+                        ) : (
+                          <div className="settings-planned">
+                            <span className="chip amber">
+                              {pick(copy.plannedBadge, language)}
+                            </span>
+                            <p>{pick(currentSection.desc, language)}</p>
+                          </div>
+                        )}
                       </section>
                     </div>
                   </div>

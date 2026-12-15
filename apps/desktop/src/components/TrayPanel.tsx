@@ -1,0 +1,431 @@
+import { useRef, useState } from "react";
+import {
+  AlertTriangle,
+  ChevronRight,
+  Gauge,
+  Plus,
+  RefreshCw,
+  SlidersHorizontal,
+  ArrowUpRight,
+  Pin,
+} from "lucide-react";
+import type { AccountSnapshot, Balance } from "../generated/types";
+import {
+  accountStatus,
+  balanceLabel,
+  quotaLabel,
+  sourceLabel,
+  statusLabel,
+  LOW_THRESHOLD,
+  type EvidenceStatus,
+  type QuotaView,
+} from "../accountStatus";
+import { copy, pick, t, type Language } from "../i18n";
+
+export type AccountSort = "default" | "lowest";
+
+type TrayPanelProps = {
+  accounts: AccountSnapshot[];
+  language: Language;
+  view: QuotaView;
+  onViewChange: (view: QuotaView) => void;
+  accountSort: AccountSort;
+  onAccountSortChange: (sort: AccountSort) => void;
+  hasDemo: boolean;
+  stale: boolean;
+  lowCount: number;
+  updatedAt: string | null;
+  pinned: boolean;
+  refreshInFlight: boolean;
+  markClassFor: (account: AccountSnapshot) => string;
+  evidenceFor: (account: AccountSnapshot) => EvidenceStatus | undefined;
+  onRefresh: () => void;
+  onTogglePin: () => void;
+  onOpenSettings: () => void;
+  onOpenDashboard: () => void;
+  onAddAccount: () => void;
+};
+
+function formatTime(value: string, language: Language): string {
+  return new Intl.DateTimeFormat(language === "zh" ? "zh-CN" : "en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value));
+}
+
+function amountText(balance: Balance, language: Language): string {
+  return `${balance.currency} ${
+    balance.amount ?? pick(copy.notReported, language)
+  }`;
+}
+
+/** balanceRows: one total line per currency + one aggregate splits line (views.js:1093-1108). */
+function balanceRows(
+  account: AccountSnapshot,
+  language: Language,
+): Array<{ key: string; label: string; value: string; small?: boolean }> {
+  const lines: Array<{
+    key: string;
+    label: string;
+    value: string;
+    small?: boolean;
+  }> = [];
+  for (const balance of account.snapshot.balances) {
+    if (balance.kind === "total") {
+      lines.push({
+        key: `total-${balance.currency}`,
+        label: `${pick(copy.available, language)} · ${balance.currency}`,
+        value: amountText(balance, language),
+      });
+    }
+  }
+  const currencies = [
+    ...new Set(account.snapshot.balances.map((item) => item.currency)),
+  ];
+  for (const code of currencies) {
+    const splits = account.snapshot.balances.filter(
+      (item) => item.currency === code && item.kind !== "total",
+    );
+    if (splits.length) {
+      lines.push({
+        key: `splits-${code}`,
+        label: code,
+        value: splits
+          .map(
+            (split) =>
+              `${balanceLabel(split.kind, language, copy.balance.zh)} ${amountText(split, language)}`,
+          )
+          .join(" · "),
+        small: true,
+      });
+    }
+  }
+  return lines;
+}
+
+function TrayRow({
+  account,
+  view,
+  language,
+  markClass,
+  evidence,
+  updatedAt,
+}: {
+  account: AccountSnapshot;
+  view: QuotaView;
+  language: Language;
+  markClass: string;
+  evidence: EvidenceStatus | undefined;
+  updatedAt: string | null;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const status = accountStatus(account);
+  const detailsId = `tray-details-${account.accountId}`;
+  return (
+    <article className={status === "low" ? "tray-acc is-low" : "tray-acc"}>
+      <div className="tray-acc-head">
+        <span
+          className={
+            markClass ? `provider-mark sm ${markClass}` : "provider-mark sm"
+          }
+          aria-hidden="true"
+        >
+          {account.providerName.charAt(0)}
+        </span>
+        <div className="ta-name">
+          <strong>{account.providerName}</strong>
+          <span>{account.alias}</span>
+        </div>
+        <span className={`status-pill ${status}`}>
+          {statusLabel(status, language)}
+        </span>
+        <button
+          type="button"
+          className="tray-expand"
+          aria-expanded={expanded}
+          aria-controls={detailsId}
+          aria-label={copy.expand(account.providerName, expanded, language)}
+          onClick={() => setExpanded((open) => !open)}
+        >
+          <ChevronRight size={14} aria-hidden="true" />
+        </button>
+      </div>
+      {account.snapshot.windows.map((window) => {
+        const value =
+          view === "remaining" ? window.remainingPercent : window.usedPercent;
+        const low =
+          window.remainingPercent !== null &&
+          window.remainingPercent <= LOW_THRESHOLD;
+        return (
+          <div
+            className="tray-quota"
+            key={`${window.windowId}-${window.label}`}
+          >
+            <div className="tray-quota-top">
+              <span className="tq-label">{quotaLabel(window, language)}</span>
+              <span
+                className={
+                  value === null
+                    ? "tq-val num unknown"
+                    : low
+                      ? "tq-val num low"
+                      : "tq-val num"
+                }
+              >
+                {value === null ? "—" : `${Math.round(value)}%`}
+              </span>
+            </div>
+            <div
+              className={
+                value === null ? "meter unknown" : low ? "meter low" : "meter"
+              }
+            >
+              <span
+                style={{
+                  width:
+                    value === null ? 0 : `${Math.max(2, Math.round(value))}%`,
+                }}
+              />
+            </div>
+          </div>
+        );
+      })}
+      {balanceRows(account, language).map((line) => (
+        <div className="tray-balance-line" key={line.key}>
+          <span>{line.label}</span>
+          <strong className={line.small ? "num small" : "num"}>
+            {line.value}
+          </strong>
+        </div>
+      ))}
+      {status === "low" && (
+        <div className="tray-low-line">
+          <AlertTriangle size={13} aria-hidden="true" />
+          {copy.lowLine(LOW_THRESHOLD, language)}
+        </div>
+      )}
+      <div className="tray-acc-details" id={detailsId} hidden={!expanded}>
+        <div className="tad-row">
+          <span>{pick(copy.source, language)}</span>
+          <span>{sourceLabel(account, evidence, language)}</span>
+        </div>
+        <div className="tad-row">
+          <span>{pick(copy.lastUpdated, language)}</span>
+          <span>
+            {updatedAt
+              ? formatTime(updatedAt, language)
+              : pick(copy.notReported, language)}
+          </span>
+        </div>
+        <div className="tad-row">
+          <span>{pick(copy.interval, language)}</span>
+          <span>{pick(copy.manualInterval, language)}</span>
+        </div>
+        {/* no account-detail link here: the detail page is still pending */}
+      </div>
+    </article>
+  );
+}
+
+/**
+ * Tray panel v3 (views.js renderTray + renderTrayAcc): shared by the ?panel=1
+ * window and the in-window tray view. 400×580 head / controls / expandable
+ * rows / footer.
+ */
+export function TrayPanel({
+  accounts,
+  language,
+  view,
+  onViewChange,
+  accountSort,
+  onAccountSortChange,
+  hasDemo,
+  stale,
+  lowCount,
+  updatedAt,
+  pinned,
+  refreshInFlight,
+  markClassFor,
+  evidenceFor,
+  onRefresh,
+  onTogglePin,
+  onOpenSettings,
+  onOpenDashboard,
+  onAddAccount,
+}: TrayPanelProps) {
+  const tabRefs = useRef<Record<QuotaView, HTMLButtonElement | null>>({
+    remaining: null,
+    used: null,
+  });
+  const switchTab = (next: QuotaView) => {
+    onViewChange(next);
+    tabRefs.current[next]?.focus();
+  };
+  const onTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      event.preventDefault();
+      switchTab("used");
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      event.preventDefault();
+      switchTab("remaining");
+    }
+  };
+
+  return (
+    <section className="tray-panel" aria-label={pick(copy.trayPanel, language)}>
+      <div className="tray-head">
+        <div className="tray-brand-row">
+          <Gauge size={18} aria-hidden="true" />
+          <strong>QuotaPrism</strong>
+          {hasDemo && (
+            <span className="chip">{t(language, "Demo", "Demo")}</span>
+          )}
+          <div className="tray-h-actions">
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={pick(copy.refreshAll, language)}
+              disabled={refreshInFlight}
+              onClick={onRefresh}
+            >
+              <RefreshCw size={15} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className={pinned ? "icon-btn active" : "icon-btn"}
+              aria-pressed={pinned}
+              aria-label={
+                pinned
+                  ? pick(copy.unpinPanel, language)
+                  : pick(copy.pinPanel, language)
+              }
+              onClick={onTogglePin}
+            >
+              <Pin size={15} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={pick(copy.settings, language)}
+              onClick={onOpenSettings}
+            >
+              <SlidersHorizontal size={15} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+        <div className="tray-title-row">
+          <div className="tray-title">
+            {accounts.length
+              ? `${copy.trayAccounts(accounts.length, language)} · ${copy.trayAlerts(lowCount, language)}`
+              : pick(copy.trayNoAccounts, language)}
+            {stale && (
+              <span className="status-pill stale">
+                {pick(copy.stale, language)}
+              </span>
+            )}
+          </div>
+          {updatedAt && (
+            <span className="tray-updated">
+              {t(language, "更新于", "Updated")}{" "}
+              {formatTime(updatedAt, language)}
+            </span>
+          )}
+        </div>
+        <div className="tray-sub">
+          <span>{pick(copy.localReadonly, language)}</span>
+          {pinned && (
+            <span className="chip brand">
+              {pick(copy.pinnedChip, language)}
+            </span>
+          )}
+        </div>
+      </div>
+      <div className="tray-controls">
+        <div
+          className="segmented"
+          role="tablist"
+          aria-label={t(language, "额度视图", "Quota view")}
+        >
+          {(["remaining", "used"] as const).map((option) => (
+            <button
+              key={option}
+              type="button"
+              role="tab"
+              ref={(node) => {
+                tabRefs.current[option] = node;
+              }}
+              aria-selected={view === option}
+              tabIndex={view === option ? 0 : -1}
+              className={view === option ? "active" : ""}
+              onClick={() => onViewChange(option)}
+              onKeyDown={onTabKeyDown}
+            >
+              {option === "remaining"
+                ? t(language, "剩余", "Remaining")
+                : t(language, "已用", "Used")}
+            </button>
+          ))}
+        </div>
+        <label className="select-pill">
+          <select
+            aria-label={t(language, "账户排序", "Sort accounts")}
+            value={accountSort}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (value === "default" || value === "lowest") {
+                onAccountSortChange(value);
+              }
+            }}
+          >
+            <option value="default">
+              {t(language, "默认顺序", "Default order")}
+            </option>
+            <option value="lowest">
+              {t(language, "最低剩余优先", "Lowest remaining first")}
+            </option>
+          </select>
+          <span className="chev">▾</span>
+        </label>
+      </div>
+      <div className="tray-list">
+        {accounts.map((account) => (
+          <TrayRow
+            key={account.accountId}
+            account={account}
+            view={view}
+            language={language}
+            markClass={markClassFor(account)}
+            evidence={evidenceFor(account)}
+            updatedAt={account.snapshot.observedAt}
+          />
+        ))}
+      </div>
+      <div className="tray-foot">
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={onOpenDashboard}
+        >
+          <ArrowUpRight size={15} aria-hidden="true" />
+          {pick(copy.openDashboard, language)}
+        </button>
+        <button
+          type="button"
+          className="tray-icon-btn"
+          aria-label={pick(copy.addAccount, language)}
+          onClick={onAddAccount}
+        >
+          <Plus size={15} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className="tray-icon-btn"
+          aria-label={pick(copy.settings, language)}
+          onClick={onOpenSettings}
+        >
+          <SlidersHorizontal size={15} aria-hidden="true" />
+        </button>
+      </div>
+    </section>
+  );
+}
