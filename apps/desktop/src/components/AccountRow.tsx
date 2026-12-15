@@ -2,7 +2,8 @@ import { Fragment, useState } from "react";
 import { ChevronRight, Clock } from "lucide-react";
 import type { AccountSnapshot, QuotaWindow } from "../generated/types";
 import { ipc } from "../ipc";
-import { type Language } from "../i18n";
+import { t, type Language } from "../i18n";
+import { Modal } from "./Modal";
 import {
   accountStatus,
   balanceLabel,
@@ -345,53 +346,64 @@ export function AccountRow({
 
       {removable && !isDemo && expanded && (
         <div className="account-removal">
-          {confirming ? (
-            <div className="removal-confirmation">
-              <span>
-                {language === "zh"
-                  ? "删除此账户及其系统凭据？"
-                  : "Remove this account and its system credential?"}
-              </span>
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setConfirming(false)}
-                  disabled={removing}
-                >
-                  {language === "zh" ? "取消" : "Cancel"}
-                </button>
-                <button
-                  type="button"
-                  className="remove-button"
-                  onClick={() => void remove()}
-                  disabled={removing}
-                >
-                  {removing
-                    ? language === "zh"
-                      ? "正在删除…"
-                      : "Removing…"
-                    : language === "zh"
-                      ? "确认删除"
-                      : "Confirm removal"}
-                </button>
-              </div>
-            </div>
-          ) : (
-            <button
-              type="button"
-              className="remove-button"
-              onClick={() => setConfirming(true)}
-            >
-              {language === "zh" ? "删除账户" : "Remove account"}
-            </button>
-          )}
-          {removeError && (
+          <button
+            type="button"
+            className="remove-button"
+            onClick={() => setConfirming(true)}
+          >
+            {language === "zh" ? "删除账户" : "Remove account"}
+          </button>
+          {removeError && !confirming && (
             <p className="connect-error" role="alert">
               {removeError}
             </p>
           )}
         </div>
       )}
+      <Modal
+        open={confirming}
+        label={t(language, "移除账户", "Remove account")}
+        labelledBy={`remove-title-${account.accountId}`}
+        onClose={() => setConfirming(false)}
+      >
+        {/* prototype views.js:1327-1331 — named heading + the account identity
+            so a mis-click can be caught before the wrong account is removed */}
+        <h3 id={`remove-title-${account.accountId}`}>
+          {t(language, "移除账户", "Remove account")}
+        </h3>
+        <p>
+          {language === "zh" ? "确定移除 “" : "Remove “"}
+          <strong>{`${account.providerName} · ${account.alias}`}</strong>
+          {language === "zh"
+            ? "” 吗？本地快照会被删除，系统凭据库中的密钥也会一并移除。"
+            : "”? Its local snapshot and the key in the system credential store will be removed."}
+        </p>
+        {removeError && (
+          <p className="modal-error" role="alert">
+            {removeError}
+          </p>
+        )}
+        <div className="modal-actions">
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setConfirming(false)}
+            disabled={removing}
+          >
+            {t(language, "取消", "Cancel")}
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger-soft btn-sm"
+            onClick={() => void remove()}
+            disabled={removing}
+          >
+            {removing
+              ? t(language, "正在删除…", "Removing…")
+              : t(language, "确认删除", "Confirm removal")}
+          </button>
+        </div>
+      </Modal>
     </article>
   );
 }

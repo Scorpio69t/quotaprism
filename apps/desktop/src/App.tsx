@@ -29,6 +29,10 @@ import { IconRail, type ShellView } from "./components/IconRail";
 import { TopBar, type LowAlert } from "./components/TopBar";
 import { HeroCard } from "./components/HeroCard";
 import { AccountList } from "./components/AccountList";
+import { StatusOverviewCard } from "./components/StatusOverviewCard";
+import { QuickActionsCard } from "./components/QuickActionsCard";
+import { VaultCard } from "./components/VaultCard";
+import { Toast, type ToastItem } from "./components/Toast";
 
 const panel = new URLSearchParams(window.location.search).has("panel");
 
@@ -201,6 +205,11 @@ type OverviewBodyProps = {
   onConnect: (provider: ConnectProviderId) => void;
   onRetry: () => void;
   onReload: () => void;
+  onRefreshAll: () => void;
+  onAddAccount: () => void;
+  onOpenTray: () => void;
+  onOpenSettings: () => void;
+  onToast: (message: string) => void;
   deepSeekTrigger: React.RefObject<HTMLButtonElement | null>;
   openRouterTrigger: React.RefObject<HTMLButtonElement | null>;
 };
@@ -261,10 +270,15 @@ function OverviewBody({
   onConnect,
   onRetry,
   onReload,
+  onRefreshAll,
+  onAddAccount,
+  onOpenTray,
+  onOpenSettings,
+  onToast,
   deepSeekTrigger,
   openRouterTrigger,
 }: OverviewBodyProps) {
-  return (
+  const mainContent = (
     <>
       <div className="page-heading">
         <div>
@@ -479,6 +493,33 @@ function OverviewBody({
       )}
     </>
   );
+  if (panel) return mainContent;
+  return (
+    <div className="dash-grid">
+      <div className="dash-main">{mainContent}</div>
+      <aside className="dash-side">
+        <StatusOverviewCard
+          accounts={overview?.accounts ?? []}
+          language={language}
+        />
+        <QuickActionsCard
+          language={language}
+          onRefresh={onRefreshAll}
+          onAddAccount={onAddAccount}
+          onOpenTray={onOpenTray}
+          onOpenSettings={onOpenSettings}
+        />
+        <VaultCard
+          accounts={overview?.accounts ?? []}
+          language={language}
+          onRefresh={onRefreshAll}
+          onAddAccount={onAddAccount}
+          onOpenSettings={onOpenSettings}
+          onToast={onToast}
+        />
+      </aside>
+    </div>
+  );
 }
 
 const settingsSections: Array<{
@@ -549,6 +590,8 @@ export function App() {
     Map<string, string>
   >(new Map());
   const [providers, setProviders] = useState<ProviderSummary[]>([]);
+  const toastSeq = useRef(0);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
   const locateSeq = useRef(0);
   const [pendingLocate, setPendingLocate] = useState<{
     id: string;
@@ -745,6 +788,15 @@ export function App() {
 
   const lowAlerts = lowAlertsFor(overview, language);
 
+  const pushToast = useCallback((message: string) => {
+    toastSeq.current += 1;
+    const id = toastSeq.current;
+    setToasts((list) => [...list, { id, message }]);
+  }, []);
+  const dismissToast = useCallback((id: number) => {
+    setToasts((list) => list.filter((item) => item.id !== id));
+  }, []);
+
   // Join helpers: evidence status comes from list_providers by provider name;
   // provider ids come from the listAccounts join (AccountSnapshot has none).
   const evidenceFor = (account: AccountSnapshot) =>
@@ -836,6 +888,11 @@ export function App() {
       onConnect={(provider) => openConnect(provider)}
       onRetry={() => void (refreshStatus?.stale ? action(ipc.refresh) : load())}
       onReload={() => void load()}
+      onRefreshAll={() => void action(ipc.refresh)}
+      onAddAccount={() => openConnect(null)}
+      onOpenTray={() => setView("tray")}
+      onOpenSettings={() => setView("settings")}
+      onToast={pushToast}
       deepSeekTrigger={deepSeekTrigger}
       openRouterTrigger={openRouterTrigger}
     />
@@ -843,328 +900,336 @@ export function App() {
 
   if (panel) {
     return (
-      <div className="app panel">
-        <main className="content">
-          <header className="topbar">
-            <div className="compact-brand">
-              <span className="brand-icon">◇</span>
-              <strong>QuotaPrism</strong>
-            </div>
-            <div className="top-actions">
-              <label className="appearance-control">
-                <span className="sr-only">
-                  {language === "zh" ? "语言" : "Language"}
-                </span>
-                <select
-                  aria-label={language === "zh" ? "语言" : "Language"}
-                  value={language}
-                  onChange={(event) =>
-                    setLanguage(event.target.value === "zh" ? "zh" : "en")
+      <>
+        <div className="app panel">
+          <main className="content">
+            <header className="topbar">
+              <div className="compact-brand">
+                <span className="brand-icon">◇</span>
+                <strong>QuotaPrism</strong>
+              </div>
+              <div className="top-actions">
+                <label className="appearance-control">
+                  <span className="sr-only">
+                    {language === "zh" ? "语言" : "Language"}
+                  </span>
+                  <select
+                    aria-label={language === "zh" ? "语言" : "Language"}
+                    value={language}
+                    onChange={(event) =>
+                      setLanguage(event.target.value === "zh" ? "zh" : "en")
+                    }
+                  >
+                    <option value="en">English</option>
+                    <option value="zh">中文</option>
+                  </select>
+                </label>
+                <label className="appearance-control">
+                  <span className="sr-only">
+                    {language === "zh" ? "主题" : "Theme"}
+                  </span>
+                  <select
+                    aria-label={language === "zh" ? "主题" : "Theme"}
+                    value={theme}
+                    onChange={(event) =>
+                      setTheme(
+                        event.target.value === "light"
+                          ? "light"
+                          : event.target.value === "dark"
+                            ? "dark"
+                            : "system",
+                      )
+                    }
+                  >
+                    <option value="system">
+                      {language === "zh" ? "跟随系统" : "System"}
+                    </option>
+                    <option value="light">
+                      {language === "zh" ? "浅色" : "Light"}
+                    </option>
+                    <option value="dark">
+                      {language === "zh" ? "深色" : "Dark"}
+                    </option>
+                  </select>
+                </label>
+                {hasDemo && (
+                  <span className="demo-pill">
+                    <Sparkles size={12} />{" "}
+                    {hasReal
+                      ? language === "zh"
+                        ? "包含演示"
+                        : "INCLUDES DEMO"
+                      : language === "zh"
+                        ? "演示模式"
+                        : "DEMO MODE"}
+                  </span>
+                )}
+                <button
+                  className={`icon-button ${pinned ? "selected" : ""}`}
+                  title={
+                    pinned
+                      ? language === "zh"
+                        ? "取消固定面板"
+                        : "Unpin panel"
+                      : language === "zh"
+                        ? "固定面板"
+                        : "Pin panel"
+                  }
+                  aria-label={
+                    pinned
+                      ? language === "zh"
+                        ? "取消固定面板"
+                        : "Unpin panel"
+                      : language === "zh"
+                        ? "固定面板"
+                        : "Pin panel"
+                  }
+                  aria-pressed={pinned}
+                  onClick={() =>
+                    void action(async () => {
+                      await ipc.setPanelPinned(!pinned);
+                      setPinned(!pinned);
+                    })
                   }
                 >
-                  <option value="en">English</option>
-                  <option value="zh">中文</option>
-                </select>
-              </label>
-              <label className="appearance-control">
-                <span className="sr-only">
-                  {language === "zh" ? "主题" : "Theme"}
-                </span>
-                <select
-                  aria-label={language === "zh" ? "主题" : "Theme"}
-                  value={theme}
-                  onChange={(event) =>
-                    setTheme(
-                      event.target.value === "light"
-                        ? "light"
-                        : event.target.value === "dark"
-                          ? "dark"
-                          : "system",
-                    )
+                  <Pin size={16} />
+                </button>
+                <button
+                  className="icon-button"
+                  title={
+                    hasReal
+                      ? language === "zh"
+                        ? "刷新账户"
+                        : "Refresh accounts"
+                      : language === "zh"
+                        ? "刷新演示数据"
+                        : "Refresh demo"
                   }
+                  aria-label={
+                    hasReal
+                      ? language === "zh"
+                        ? "刷新账户"
+                        : "Refresh accounts"
+                      : language === "zh"
+                        ? "刷新演示数据"
+                        : "Refresh demo"
+                  }
+                  disabled={refreshStatus?.inFlight}
+                  onClick={() => void action(ipc.refresh)}
                 >
-                  <option value="system">
-                    {language === "zh" ? "跟随系统" : "System"}
-                  </option>
-                  <option value="light">
-                    {language === "zh" ? "浅色" : "Light"}
-                  </option>
-                  <option value="dark">
-                    {language === "zh" ? "深色" : "Dark"}
-                  </option>
-                </select>
-              </label>
-              {hasDemo && (
-                <span className="demo-pill">
-                  <Sparkles size={12} />{" "}
-                  {hasReal
-                    ? language === "zh"
-                      ? "包含演示"
-                      : "INCLUDES DEMO"
-                    : language === "zh"
-                      ? "演示模式"
-                      : "DEMO MODE"}
-                </span>
-              )}
+                  <RefreshCw size={16} />
+                </button>
+              </div>
+            </header>
+            <div className="content-scroll">{overviewBody}</div>
+            <footer className="panel-footer">
+              <span>
+                <span className="status-dot" />{" "}
+                {hasReal
+                  ? language === "zh"
+                    ? "已保存的账户"
+                    : "Saved accounts"
+                  : language === "zh"
+                    ? "离线演示"
+                    : "Offline demo"}
+              </span>
               <button
-                className={`icon-button ${pinned ? "selected" : ""}`}
-                title={
-                  pinned
-                    ? language === "zh"
-                      ? "取消固定面板"
-                      : "Unpin panel"
-                    : language === "zh"
-                      ? "固定面板"
-                      : "Pin panel"
-                }
-                aria-label={
-                  pinned
-                    ? language === "zh"
-                      ? "取消固定面板"
-                      : "Unpin panel"
-                    : language === "zh"
-                      ? "固定面板"
-                      : "Pin panel"
-                }
-                aria-pressed={pinned}
-                onClick={() =>
-                  void action(async () => {
-                    await ipc.setPanelPinned(!pinned);
-                    setPinned(!pinned);
-                  })
-                }
+                className="open-button"
+                onClick={() => void action(ipc.showDashboard)}
               >
-                <Pin size={16} />
+                {language === "zh" ? "打开仪表盘" : "Open dashboard"}{" "}
+                <ArrowUpRight size={15} />
               </button>
-              <button
-                className="icon-button"
-                title={
-                  hasReal
-                    ? language === "zh"
-                      ? "刷新账户"
-                      : "Refresh accounts"
-                    : language === "zh"
-                      ? "刷新演示数据"
-                      : "Refresh demo"
-                }
-                aria-label={
-                  hasReal
-                    ? language === "zh"
-                      ? "刷新账户"
-                      : "Refresh accounts"
-                    : language === "zh"
-                      ? "刷新演示数据"
-                      : "Refresh demo"
-                }
-                disabled={refreshStatus?.inFlight}
-                onClick={() => void action(ipc.refresh)}
-              >
-                <RefreshCw size={16} />
-              </button>
-            </div>
-          </header>
-          <div className="content-scroll">{overviewBody}</div>
-          <footer className="panel-footer">
-            <span>
-              <span className="status-dot" />{" "}
-              {hasReal
-                ? language === "zh"
-                  ? "已保存的账户"
-                  : "Saved accounts"
-                : language === "zh"
-                  ? "离线演示"
-                  : "Offline demo"}
-            </span>
-            <button
-              className="open-button"
-              onClick={() => void action(ipc.showDashboard)}
-            >
-              {language === "zh" ? "打开仪表盘" : "Open dashboard"}{" "}
-              <ArrowUpRight size={15} />
-            </button>
-          </footer>
-        </main>
-      </div>
+            </footer>
+          </main>
+        </div>
+        <Toast items={toasts} onDismiss={dismissToast} />
+      </>
     );
   }
 
   return (
-    <div className="stage">
-      <div className="app-window">
-        <IconRail view={view} onViewChange={setView} language={language} />
-        <div className="workspace">
-          <TopBar
-            view={view}
-            language={language}
-            onLanguageChange={setLanguage}
-            theme={theme}
-            onThemeChange={setTheme}
-            onToggleTheme={toggleTheme}
-            query={query}
-            onQueryChange={setQuery}
-            lowAlerts={lowAlerts}
-            onLocateAccount={locateAccount}
-            onRefresh={() => void action(ipc.refresh)}
-            refreshInFlight={refreshStatus?.inFlight ?? false}
-            hasDemo={hasDemo}
-            hasReal={hasReal}
-            onAddAccount={() => openConnect(null)}
-          />
-          <main className="content">
-            <div className="content-scroll">
-              {view === "overview" && overviewBody}
-              {view === "connect" &&
-                (showConnect ? (
-                  <ConnectProvider
-                    provider={showConnect}
-                    language={language}
-                    onClose={closeConnect}
-                    onConnected={async () => {
-                      await load();
-                      setShowConnect(null);
-                      setView("overview");
-                    }}
-                  />
-                ) : (
-                  <ConnectTriggers
-                    language={language}
-                    onConnect={(provider) => openConnect(provider)}
-                    deepSeekTrigger={deepSeekTrigger}
-                    openRouterTrigger={openRouterTrigger}
-                  />
-                ))}
-              {view === "tray" && (
-                <div className="tray-stage">
-                  <div className="tray-notes">
-                    <h2>
-                      {language === "zh" ? "托盘快捷面板" : "Tray quick panel"}
-                    </h2>
-                    <p>
-                      {language === "zh"
-                        ? "贴近系统托盘的轻量窗口：一眼查看剩余与预警，展开账户详情，或跳转到完整仪表盘。"
-                        : "A lightweight panel anchored to the system tray: glance at remaining quota and alerts, expand an account, or jump to the full dashboard."}
-                    </p>
-                  </div>
-                  <section
-                    className="tray-mock"
-                    aria-label={
-                      language === "zh" ? "托盘快捷面板" : "Tray quick panel"
-                    }
-                  >
-                    <div className="tray-brand-row">
-                      <span className="brand-icon">◇</span>
-                      <strong>QuotaPrism</strong>
-                      {hasDemo && (
-                        <span className="chip">
-                          {language === "zh" ? "Demo" : "Demo"}
-                        </span>
-                      )}
+    <>
+      <div className="stage">
+        <div className="app-window">
+          <IconRail view={view} onViewChange={setView} language={language} />
+          <div className="workspace">
+            <TopBar
+              view={view}
+              language={language}
+              onLanguageChange={setLanguage}
+              theme={theme}
+              onThemeChange={setTheme}
+              onToggleTheme={toggleTheme}
+              query={query}
+              onQueryChange={setQuery}
+              lowAlerts={lowAlerts}
+              onLocateAccount={locateAccount}
+              onRefresh={() => void action(ipc.refresh)}
+              refreshInFlight={refreshStatus?.inFlight ?? false}
+              hasDemo={hasDemo}
+              hasReal={hasReal}
+              onAddAccount={() => openConnect(null)}
+            />
+            <main className="content">
+              <div className="content-scroll">
+                {view === "overview" && overviewBody}
+                {view === "connect" &&
+                  (showConnect ? (
+                    <ConnectProvider
+                      provider={showConnect}
+                      language={language}
+                      onClose={closeConnect}
+                      onConnected={async () => {
+                        await load();
+                        setShowConnect(null);
+                        setView("overview");
+                      }}
+                    />
+                  ) : (
+                    <ConnectTriggers
+                      language={language}
+                      onConnect={(provider) => openConnect(provider)}
+                      deepSeekTrigger={deepSeekTrigger}
+                      openRouterTrigger={openRouterTrigger}
+                    />
+                  ))}
+                {view === "tray" && (
+                  <div className="tray-stage">
+                    <div className="tray-notes">
+                      <h2>
+                        {language === "zh"
+                          ? "托盘快捷面板"
+                          : "Tray quick panel"}
+                      </h2>
+                      <p>
+                        {language === "zh"
+                          ? "贴近系统托盘的轻量窗口：一眼查看剩余与预警，展开账户详情，或跳转到完整仪表盘。"
+                          : "A lightweight panel anchored to the system tray: glance at remaining quota and alerts, expand an account, or jump to the full dashboard."}
+                      </p>
                     </div>
-                    <div className="tray-title">
-                      {overview
-                        ? language === "zh"
-                          ? `${overview.accounts.length} 个账户 · ${lowCount ?? 0} 个预警`
-                          : `${overview.accounts.length} accounts · ${lowCount ?? 0} alerts`
-                        : language === "zh"
-                          ? "还没有账户"
-                          : "No accounts yet"}
-                    </div>
-                    <div className="tray-sub">
-                      {language === "zh"
-                        ? "本地 · 只读监控"
-                        : "Local · read-only"}
-                    </div>
-                    <div className="tray-list">
-                      {(accounts ?? []).map(({ account }) => (
-                        <div className="tray-acc" key={account.accountId}>
-                          <span
-                            className={
-                              markClassFor(account)
-                                ? `provider-mark sm ${markClassFor(account)}`
-                                : "provider-mark sm"
-                            }
-                            aria-hidden="true"
-                          >
-                            {account.providerName.charAt(0)}
+                    <section
+                      className="tray-mock"
+                      aria-label={
+                        language === "zh" ? "托盘快捷面板" : "Tray quick panel"
+                      }
+                    >
+                      <div className="tray-brand-row">
+                        <span className="brand-icon">◇</span>
+                        <strong>QuotaPrism</strong>
+                        {hasDemo && (
+                          <span className="chip">
+                            {language === "zh" ? "Demo" : "Demo"}
                           </span>
-                          <div className="tray-acc-text">
-                            <strong>{account.providerName}</strong>
-                            <span>{account.alias}</span>
+                        )}
+                      </div>
+                      <div className="tray-title">
+                        {overview
+                          ? language === "zh"
+                            ? `${overview.accounts.length} 个账户 · ${lowCount ?? 0} 个预警`
+                            : `${overview.accounts.length} accounts · ${lowCount ?? 0} alerts`
+                          : language === "zh"
+                            ? "还没有账户"
+                            : "No accounts yet"}
+                      </div>
+                      <div className="tray-sub">
+                        {language === "zh"
+                          ? "本地 · 只读监控"
+                          : "Local · read-only"}
+                      </div>
+                      <div className="tray-list">
+                        {(accounts ?? []).map(({ account }) => (
+                          <div className="tray-acc" key={account.accountId}>
+                            <span
+                              className={
+                                markClassFor(account)
+                                  ? `provider-mark sm ${markClassFor(account)}`
+                                  : "provider-mark sm"
+                              }
+                              aria-hidden="true"
+                            >
+                              {account.providerName.charAt(0)}
+                            </span>
+                            <div className="tray-acc-text">
+                              <strong>{account.providerName}</strong>
+                              <span>{account.alias}</span>
+                            </div>
                           </div>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="tray-foot">
-                      <button
-                        type="button"
-                        className="open-button"
-                        onClick={() => setView("overview")}
-                      >
-                        {language === "zh" ? "打开仪表盘" : "Open dashboard"}{" "}
-                        <ArrowUpRight size={15} />
-                      </button>
-                    </div>
-                  </section>
-                </div>
-              )}
-              {view === "settings" && (
-                <div className="settings-layout">
-                  <nav
-                    className="settings-nav"
-                    aria-label={
-                      language === "zh" ? "设置分类" : "Settings sections"
-                    }
-                  >
-                    {settingsSections.map((section) => (
-                      <button
-                        key={section.id}
-                        type="button"
-                        className={
-                          settingsSection === section.id ? "active" : ""
-                        }
-                        aria-current={
-                          settingsSection === section.id ? "true" : undefined
-                        }
-                        onClick={() => setSettingsSection(section.id)}
-                      >
-                        {language === "zh" ? section.zh : section.en}
-                      </button>
-                    ))}
-                  </nav>
-                  <div className="settings-content">
-                    <section className="settings-panel">
-                      <div className="settings-panel-head">
-                        <h2>
-                          {language === "zh"
-                            ? settingsSections.find(
-                                (section) => section.id === settingsSection,
-                              )?.zh
-                            : settingsSections.find(
-                                (section) => section.id === settingsSection,
-                              )?.en}
-                        </h2>
-                        <p>
-                          {language === "zh"
-                            ? settingsSections.find(
-                                (section) => section.id === settingsSection,
-                              )?.descZh
-                            : settingsSections.find(
-                                (section) => section.id === settingsSection,
-                              )?.descEn}
-                        </p>
+                        ))}
+                      </div>
+                      <div className="tray-foot">
+                        <button
+                          type="button"
+                          className="open-button"
+                          onClick={() => setView("overview")}
+                        >
+                          {language === "zh" ? "打开仪表盘" : "Open dashboard"}{" "}
+                          <ArrowUpRight size={15} />
+                        </button>
                       </div>
                     </section>
                   </div>
-                </div>
-              )}
-            </div>
-          </main>
-        </div>
-        <div className="corner-detail" aria-hidden="true">
-          <ArrowDownRight size={14} />{" "}
-          {language === "zh" ? "你的空间，你的数据" : "YOUR SPACE, YOUR DATA"}
+                )}
+                {view === "settings" && (
+                  <div className="settings-layout">
+                    <nav
+                      className="settings-nav"
+                      aria-label={
+                        language === "zh" ? "设置分类" : "Settings sections"
+                      }
+                    >
+                      {settingsSections.map((section) => (
+                        <button
+                          key={section.id}
+                          type="button"
+                          className={
+                            settingsSection === section.id ? "active" : ""
+                          }
+                          aria-current={
+                            settingsSection === section.id ? "true" : undefined
+                          }
+                          onClick={() => setSettingsSection(section.id)}
+                        >
+                          {language === "zh" ? section.zh : section.en}
+                        </button>
+                      ))}
+                    </nav>
+                    <div className="settings-content">
+                      <section className="settings-panel">
+                        <div className="settings-panel-head">
+                          <h2>
+                            {language === "zh"
+                              ? settingsSections.find(
+                                  (section) => section.id === settingsSection,
+                                )?.zh
+                              : settingsSections.find(
+                                  (section) => section.id === settingsSection,
+                                )?.en}
+                          </h2>
+                          <p>
+                            {language === "zh"
+                              ? settingsSections.find(
+                                  (section) => section.id === settingsSection,
+                                )?.descZh
+                              : settingsSections.find(
+                                  (section) => section.id === settingsSection,
+                                )?.descEn}
+                          </p>
+                        </div>
+                      </section>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </main>
+          </div>
+          <div className="corner-detail" aria-hidden="true">
+            <ArrowDownRight size={14} />{" "}
+            {language === "zh" ? "你的空间，你的数据" : "YOUR SPACE, YOUR DATA"}
+          </div>
         </div>
       </div>
-    </div>
+      <Toast items={toasts} onDismiss={dismissToast} />
+    </>
   );
 }

@@ -761,14 +761,138 @@ test("requires confirmation before removing a connected account", async () => {
     }),
   );
   fireEvent.click(screen.getByRole("button", { name: "Remove account" }));
+
+  // migrated in S4: the confirmation is now a modal dialog; S4-review sync:
+  // the dialog is named by its visible heading (aria-labelledby) and the body
+  // names the account being removed
+  const dialog = screen.getByRole("dialog", { name: "Remove account" });
+  expect(dialog).toHaveAttribute("aria-modal", "true");
+  expect(within(dialog).getByText("OpenRouter · Personal")).toBeInTheDocument();
+  expect(dialog).toContainElement(document.activeElement as HTMLElement | null);
   expect(ipc.removeAccount).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Confirm removal" }));
+
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Confirm removal" }),
+  );
   await waitFor(() =>
     expect(ipc.removeAccount).toHaveBeenCalledWith("account-1"),
   );
   await waitFor(() =>
     expect(screen.queryByText("Personal")).not.toBeInTheDocument(),
   );
+});
+
+test("removal dialog traps Tab and returns focus on Esc or cancel", async () => {
+  vi.mocked(ipc.getOverview).mockResolvedValue(mixedOverview);
+  vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
+  vi.mocked(ipc.removeAccount).mockResolvedValue(true);
+  render(<App />);
+  await screen.findByText("Personal");
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Show details for OpenRouter, Personal",
+    }),
+  );
+  const trigger = screen.getByRole("button", { name: "Remove account" });
+  // browsers focus a button on click; jsdom's fireEvent does not
+  trigger.focus();
+  fireEvent.click(trigger);
+
+  const dialog = screen.getByRole("dialog", { name: "Remove account" });
+  const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+  const confirm = within(dialog).getByRole("button", {
+    name: "Confirm removal",
+  });
+  expect(cancel).toHaveFocus();
+
+  // Tab from the last control wraps back into the dialog
+  confirm.focus();
+  fireEvent.keyDown(document, { key: "Tab" });
+  expect(cancel).toHaveFocus();
+  fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+  expect(confirm).toHaveFocus();
+
+  // Esc closes and returns focus to the trigger
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(trigger).toHaveFocus();
+
+  // cancel closes the same way
+  trigger.focus();
+  fireEvent.click(trigger);
+  fireEvent.click(
+    within(screen.getByRole("dialog", { name: "Remove account" })).getByRole(
+      "button",
+      { name: "Cancel" },
+    ),
+  );
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(trigger).toHaveFocus();
+  expect(ipc.removeAccount).not.toHaveBeenCalled();
+});
+
+test("quick actions are keyboard reachable and drive their flows", async () => {
+  mockShellOverview();
+  render(<App />);
+  await screen.findByText("Atlas");
+  // the quick card lives on the overview and unmounts on navigation — re-query
+  const quickButton = (name: string) => {
+    const card = screen.getByText("Quick actions").closest("section");
+    if (!card) throw new Error("quick actions card not found");
+    return within(card).getByRole("button", { name });
+  };
+  const railNav = screen.getByRole("navigation", {
+    name: "Primary navigation",
+  });
+
+  for (const name of ["Refresh", "Add account", "Tray panel", "Settings"]) {
+    const button = quickButton(name);
+    button.focus();
+    expect(button).toHaveFocus();
+  }
+
+  fireEvent.click(quickButton("Refresh"));
+  expect(ipc.refresh).toHaveBeenCalled();
+
+  fireEvent.click(quickButton("Tray panel"));
+  expect(screen.getByLabelText("Tray quick panel")).toBeInTheDocument();
+
+  fireEvent.click(within(railNav).getByRole("button", { name: "Overview" }));
+  fireEvent.click(quickButton("Settings"));
+  expect(
+    screen.getByRole("navigation", { name: "Settings sections" }),
+  ).toBeInTheDocument();
+
+  fireEvent.click(within(railNav).getByRole("button", { name: "Overview" }));
+  fireEvent.click(quickButton("Add account"));
+  expect(
+    screen.getByRole("button", { name: "Connect DeepSeek" }),
+  ).toBeInTheDocument();
+});
+
+test("vault copy-diagnostics copies only a redacted summary and toasts", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText },
+    configurable: true,
+  });
+  mockShellOverview();
+  render(<App />);
+  await screen.findByText("Atlas");
+  const vault = screen.getByText("Local vault").closest("section");
+  if (!vault) throw new Error("vault card not found");
+  fireEvent.click(
+    within(vault).getByRole("button", { name: "Copy redacted diagnostics" }),
+  );
+  expect(
+    await screen.findByText("Redacted diagnostics copied"),
+  ).toBeInTheDocument();
+  expect(writeText).toHaveBeenCalledTimes(1);
+  const copied = writeText.mock.calls[0][0] as string;
+  expect(copied).toContain("v0.1.0-dev");
+  expect(copied).toContain("accounts: 3");
+  // redacted: no credentials, auth headers or raw responses
+  expect(copied).not.toMatch(/api[- ]?key|authorization|bearer|secret|sk-/i);
 });
 
 test("assigns vendor mark classes by provider name, not account id suffix", async () => {
@@ -912,10 +1036,14 @@ test("switches shell views from the icon rail and marks the active nav item", as
   mockShellOverview();
   render(<App />);
   await screen.findByText("Atlas");
-  const overviewNav = screen.getByRole("button", { name: "Overview" });
+  // the quick-actions card repeats Settings/Tray panel labels — scope to the rail
+  const railNav = screen.getByRole("navigation", {
+    name: "Primary navigation",
+  });
+  const overviewNav = within(railNav).getByRole("button", { name: "Overview" });
   expect(overviewNav).toHaveAttribute("aria-current", "page");
 
-  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  fireEvent.click(within(railNav).getByRole("button", { name: "Settings" }));
   expect(
     screen.getByRole("navigation", { name: "Settings sections" }),
   ).toBeInTheDocument();
@@ -924,15 +1052,17 @@ test("switches shell views from the icon rail and marks the active nav item", as
   ).toBeInTheDocument();
   expect(overviewNav).not.toHaveAttribute("aria-current");
 
-  fireEvent.click(screen.getByRole("button", { name: "Tray panel" }));
+  fireEvent.click(within(railNav).getByRole("button", { name: "Tray panel" }));
   expect(screen.getByLabelText("Tray quick panel")).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: "Connect account" }));
+  fireEvent.click(
+    within(railNav).getByRole("button", { name: "Connect account" }),
+  );
   expect(
     screen.getByRole("button", { name: "Connect DeepSeek" }),
   ).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: "Overview" }));
+  fireEvent.click(within(railNav).getByRole("button", { name: "Overview" }));
   expect(
     screen.getByRole("heading", { name: "A clearer view of your quotas." }),
   ).toBeInTheDocument();
@@ -1077,7 +1207,11 @@ test("locate from a non-overview view switches to overview and focuses the row",
   render(<App />);
   await screen.findByText("Atlas");
 
-  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  fireEvent.click(
+    within(
+      screen.getByRole("navigation", { name: "Primary navigation" }),
+    ).getByRole("button", { name: "Settings" }),
+  );
   expect(
     screen.getByRole("navigation", { name: "Settings sections" }),
   ).toBeInTheDocument();

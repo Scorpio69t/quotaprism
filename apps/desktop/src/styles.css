@@ -1302,7 +1302,8 @@ svg {
   scrollbar-color: var(--text-3) transparent;
   scrollbar-width: thin;
   padding: 24px 40px 32px;
-  max-width: 1100px;
+  /* no max-width: the staged window already caps the shell (prototype parity —
+     a 1100px cap starved the account rows once the 336px right column landed) */
   width: 100%;
   margin: 0 auto;
 }
@@ -2404,7 +2405,7 @@ p {
 .row-grid {
   display: grid;
   grid-template-columns:
-    44px minmax(130px, 168px) minmax(0, 1fr) 116px
+    44px minmax(120px, 150px) minmax(0, 1fr) minmax(104px, 150px)
     14px;
   gap: 14px;
   align-items: center;
@@ -2474,10 +2475,18 @@ p {
   gap: 7px;
 }
 
-/* One line per window (DESIGN.md:59): label · period | meter | value. */
+/* One line per window (DESIGN.md:59): label · period | meter | value.
+   - label: content-sized (a generous max let grid grow it first and starve
+     the meter)
+   - meter: takes the remaining space with a floor
+   - value: capped near the longest value text so it stays one line when there
+     is room and wraps at word boundaries (never per character) when not */
 .q-line {
   display: grid;
-  grid-template-columns: minmax(96px, 132px) minmax(0, 1fr) minmax(0, auto);
+  grid-template-columns: minmax(64px, max-content) minmax(28px, 1fr) minmax(
+      0,
+      170px
+    );
   gap: 12px;
   align-items: center;
   min-width: 0;
@@ -2528,7 +2537,8 @@ p {
 }
 
 .q-sub-text {
-  overflow-wrap: anywhere;
+  /* wrap at word boundaries; `anywhere` produced per-character columns */
+  overflow-wrap: break-word;
   white-space: normal;
 }
 
@@ -2540,7 +2550,7 @@ p {
 }
 
 .row-val {
-  width: 116px;
+  width: 104px;
   flex: none;
   display: flex;
   flex-direction: column;
@@ -2588,12 +2598,13 @@ p {
 
 .row-updated {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   font-family: var(--font-mono);
   font-size: 10px;
   color: var(--text-3);
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .row-go {
@@ -2603,6 +2614,491 @@ p {
 
 .balance-list.account-list {
   margin-top: 0;
+}
+
+/* ---------- Dashboard right column (DESIGN.md:60) ---------- */
+
+.dash-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 336px;
+  gap: 14px;
+  align-items: stretch;
+  min-height: 100%;
+}
+
+.dash-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dash-side {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  box-shadow: var(--card-shadow);
+  padding: 18px 20px;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.card-head h2 {
+  font-family: var(--font-num);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  margin: 0;
+  color: var(--text-1);
+}
+
+.card-head .meta {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+/* Status overview: three-segment distribution bar + legend */
+.segbar {
+  display: flex;
+  gap: 3px;
+  height: 9px;
+  margin-bottom: 14px;
+}
+
+.segbar > span {
+  border-radius: var(--r-pill);
+  min-width: 6px;
+  transform-origin: left center;
+}
+
+.segbar .s-normal {
+  background: linear-gradient(90deg, var(--green), var(--green-text));
+}
+
+.segbar .s-low {
+  background: linear-gradient(90deg, var(--amber), var(--amber-text));
+}
+
+.segbar .s-unknown {
+  background: linear-gradient(90deg, var(--gray-dot), var(--text-3));
+}
+
+.segbar-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.legend-row {
+  display: grid;
+  grid-template-columns: 10px 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.legend-dot.normal {
+  background: var(--green);
+}
+
+.legend-dot.low {
+  background: var(--amber);
+}
+
+.legend-dot.unknown {
+  background: var(--gray-dot);
+}
+
+.legend-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.legend-text strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.legend-text span {
+  font-size: 10.5px;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+}
+
+.legend-val {
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.legend-val .num {
+  font-family: var(--font-num);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-1);
+  margin-right: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Quick actions: 2x2 pills */
+.quick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.quick-btn {
+  height: 44px;
+  border-radius: var(--r-pill);
+  border: 0;
+  background: var(--surface-2);
+  color: var(--text-1);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  transition:
+    background 0.15s ease,
+    transform 0.12s ease;
+  min-width: 0;
+}
+
+.quick-btn svg {
+  width: 16px;
+  height: 16px;
+  color: var(--text-2);
+  flex: none;
+}
+
+.quick-btn:hover {
+  background: var(--surface-3);
+}
+
+.quick-btn:hover svg {
+  color: var(--brand-strong);
+}
+
+.quick-btn:active {
+  transform: scale(0.97);
+}
+
+.quick-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Local vault glass card */
+.vault-card {
+  flex: 1;
+  position: relative;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-radius: 24px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 24px 60px -30px rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.vault-card::before {
+  content: "";
+  position: absolute;
+  right: -40px;
+  bottom: -40px;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 35% 30%,
+    rgba(255, 255, 255, 0.22),
+    rgba(167, 139, 250, 0.08) 45%,
+    transparent 65%
+  );
+  pointer-events: none;
+  z-index: 0;
+}
+
+.vault-card > * {
+  position: relative;
+  z-index: 1;
+}
+
+.vault-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vault-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.vault-brand svg {
+  color: var(--brand-strong);
+}
+
+.vault-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-3);
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  background: var(--surface-hover);
+  border: 1px solid var(--border);
+}
+
+.vault-main {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.vault-big {
+  font-family: var(--font-num);
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: var(--text-1);
+}
+
+.vault-sub {
+  font-size: 12.5px;
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.vault-meta {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+  max-width: 260px;
+}
+
+.vault-foot {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.vault-foot .local {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-3);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.vault-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vault-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--surface-hover);
+  border: 1px solid var(--border);
+  color: var(--text-1);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    transform 0.12s ease;
+  text-decoration: none;
+  flex: none;
+}
+
+.vault-btn:hover {
+  background: var(--surface-2);
+}
+
+.vault-btn:active {
+  transform: scale(0.92);
+}
+
+.vault-btn.primary {
+  background: var(--primary-bg);
+  color: var(--primary-text);
+  border-color: transparent;
+  width: 36px;
+  height: 36px;
+}
+
+.vault-btn.primary:hover {
+  filter: brightness(1.05);
+  background: var(--primary-bg);
+}
+
+/* ---------- Modal (frosted scrim + 24px card) ---------- */
+
+.modal-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.modal-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.modal-card {
+  position: relative;
+  width: min(400px, 100%);
+  background: var(--surface);
+  border-radius: 24px;
+  border: 1px solid var(--border);
+  box-shadow: 0 40px 90px -24px rgba(0, 0, 0, 0.7);
+  padding: 22px;
+}
+
+.modal-card h3 {
+  margin: 0 0 6px;
+  font-family: var(--font-num);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--text-1);
+}
+
+.modal-card p {
+  margin: 0 0 14px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.modal-error {
+  font-size: 11.5px;
+  color: var(--red-text);
+  margin-top: 6px;
+}
+
+/* ---------- Toast ---------- */
+
+.toast-root {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 16px;
+  border-radius: var(--r-pill);
+  background: var(--toast-bg);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid var(--border);
+  box-shadow: 0 16px 40px -14px rgba(0, 0, 0, 0.6);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-1);
+  white-space: nowrap;
+  animation: toast-in 0.22s var(--ease) both;
+}
+
+.toast--out {
+  animation: toast-out 0.2s ease both;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes toast-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 
 /* ---------- Responsive (DESIGN.md:68-77) ---------- */
@@ -2629,7 +3125,7 @@ p {
      line (prototype css/app.css:4125-4132 — row-val/row-go hidden, q-val shown),
      the independent value column and the chevron go away. */
   .row-grid {
-    grid-template-columns: 40px minmax(120px, 150px) minmax(0, 1fr) 96px;
+    grid-template-columns: 40px minmax(90px, 110px) minmax(0, 1fr) 130px;
     gap: 12px;
   }
 
@@ -2673,6 +3169,10 @@ p {
   }
   .app-window {
     grid-template-columns: 64px minmax(0, 1fr);
+  }
+  /* dashboard right column drops below the main column */
+  .dash-grid {
+    grid-template-columns: 1fr;
   }
   .cards {
     grid-template-columns: 1fr;
@@ -2741,6 +3241,23 @@ p {
   .switch {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
+  }
+  /* glass surfaces fall back to opaque plates */
+  .vault-card,
+  .toast,
+  .modal-scrim,
+  .popover {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .vault-card {
+    background: var(--surface-2);
+  }
+  .toast {
+    background: var(--surface);
+  }
+  .popover {
+    background: var(--surface);
   }
 }
 
