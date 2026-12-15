@@ -778,3 +778,315 @@ test("assigns vendor mark classes by provider name, not account id suffix", asyn
   // unknown vendor keeps the base class only — the CSS fallback plate paints it
   expect(unknownMark?.className).toBe("provider-mark");
 });
+
+const shellOverview: Overview = {
+  demo: true,
+  accounts: [
+    {
+      accountId: "account-1",
+      providerName: "Atlas",
+      alias: "First",
+      snapshot: {
+        observedAt: "2026-01-01T00:00:00Z",
+        source: "demo",
+        balanceSufficient: null,
+        balances: [],
+        windows: [
+          {
+            windowId: "main",
+            label: "Main",
+            unit: "request",
+            period: { kind: "fixed" },
+            used: "50",
+            remaining: "50",
+            limit: "100",
+            usedPercent: 50,
+            remainingPercent: 50,
+            resetAt: null,
+            nextRecoveryAt: null,
+          },
+        ],
+      },
+    },
+    {
+      accountId: "account-2",
+      providerName: "Nova",
+      alias: "Second",
+      snapshot: {
+        observedAt: "2026-01-01T00:00:00Z",
+        source: "demo",
+        balanceSufficient: null,
+        balances: [],
+        windows: [
+          {
+            windowId: "main",
+            label: "Main",
+            unit: "request",
+            period: { kind: "fixed" },
+            used: "90",
+            remaining: "10",
+            limit: "100",
+            usedPercent: 90,
+            remainingPercent: 10,
+            resetAt: null,
+            nextRecoveryAt: null,
+          },
+        ],
+      },
+    },
+    {
+      accountId: "account-3",
+      providerName: "Orbit",
+      alias: "Third",
+      snapshot: {
+        observedAt: "2026-01-01T00:00:00Z",
+        source: "demo",
+        balanceSufficient: null,
+        balances: [],
+        windows: [
+          {
+            windowId: "main",
+            label: "Main",
+            unit: "request",
+            period: { kind: "fixed" },
+            used: "70",
+            remaining: "30",
+            limit: "100",
+            usedPercent: 70,
+            remainingPercent: 30,
+            resetAt: null,
+            nextRecoveryAt: null,
+          },
+        ],
+      },
+    },
+  ],
+};
+
+function mockShellOverview() {
+  vi.mocked(ipc.getOverview).mockResolvedValue(shellOverview);
+  vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
+}
+
+test("switches shell views from the icon rail and marks the active nav item", async () => {
+  mockShellOverview();
+  render(<App />);
+  await screen.findByText("Atlas");
+  const overviewNav = screen.getByRole("button", { name: "Overview" });
+  expect(overviewNav).toHaveAttribute("aria-current", "page");
+
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  expect(
+    screen.getByRole("navigation", { name: "Settings sections" }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole("heading", { level: 1, name: "Settings" }),
+  ).toBeInTheDocument();
+  expect(overviewNav).not.toHaveAttribute("aria-current");
+
+  fireEvent.click(screen.getByRole("button", { name: "Tray panel" }));
+  expect(screen.getByLabelText("Tray quick panel")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Connect account" }));
+  expect(
+    screen.getByRole("button", { name: "Connect DeepSeek" }),
+  ).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Overview" }));
+  expect(
+    screen.getByRole("heading", { name: "A clearer view of your quotas." }),
+  ).toBeInTheDocument();
+});
+
+test("search filters visible accounts without changing sort order", async () => {
+  mockShellOverview();
+  render(<App />);
+  await screen.findByText("Atlas");
+  fireEvent.change(screen.getByRole("combobox", { name: "Sort accounts" }), {
+    target: { value: "lowest" },
+  });
+  let cards = screen.getAllByRole("article");
+  expect(within(cards[0]).getByText("Second")).toBeInTheDocument();
+  expect(within(cards[1]).getByText("Third")).toBeInTheDocument();
+  expect(within(cards[2]).getByText("First")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Search accounts" }));
+  fireEvent.change(
+    screen.getByPlaceholderText("Filter by name, alias, or source"),
+    { target: { value: "ir" } },
+  );
+  // "ir" matches the aliases First + Third only; their relative order is kept.
+  cards = screen.getAllByRole("article");
+  expect(cards).toHaveLength(2);
+  expect(within(cards[0]).getByText("Third")).toBeInTheDocument();
+  expect(within(cards[1]).getByText("First")).toBeInTheDocument();
+  expect(screen.queryByText("Second")).not.toBeInTheDocument();
+  // data is untouched — the account count still reports every account
+  expect(
+    screen.getByRole("heading", { name: "Accounts 3" }),
+  ).toBeInTheDocument();
+
+  fireEvent.change(
+    screen.getByPlaceholderText("Filter by name, alias, or source"),
+    { target: { value: "" } },
+  );
+  cards = screen.getAllByRole("article");
+  expect(cards).toHaveLength(3);
+  expect(within(cards[0]).getByText("Second")).toBeInTheDocument();
+});
+
+test("popover closes on Escape and returns focus to its trigger", async () => {
+  mockShellOverview();
+  render(<App />);
+  await screen.findByText("Atlas");
+  const trigger = screen.getByRole("button", { name: "Search accounts" });
+  expect(trigger).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(trigger);
+  expect(trigger).toHaveAttribute("aria-expanded", "true");
+  expect(
+    screen.getByRole("dialog", { name: "Search accounts" }),
+  ).toBeInTheDocument();
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(
+    screen.queryByRole("dialog", { name: "Search accounts" }),
+  ).not.toBeInTheDocument();
+  expect(trigger).toHaveAttribute("aria-expanded", "false");
+  expect(trigger).toHaveFocus();
+});
+
+test("notification entry locates the account row without a detail route", async () => {
+  const scrollSpy = vi.fn();
+  Object.defineProperty(Element.prototype, "scrollIntoView", {
+    value: scrollSpy,
+    configurable: true,
+    writable: true,
+  });
+  mockShellOverview();
+  render(<App />);
+  await screen.findByText("Atlas");
+
+  const bell = screen.getByRole("button", { name: "Notifications" });
+  // the lavender dot only appears while a low-quota account exists (Nova at 10%)
+  expect(bell.querySelector(".notify-dot")).not.toBeNull();
+  fireEvent.click(bell);
+  expect(
+    screen.getByText("10% remaining, below the 15% threshold."),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Locate account" }));
+
+  expect(
+    screen.queryByRole("dialog", { name: "Notifications" }),
+  ).not.toBeInTheDocument();
+  expect(scrollSpy).toHaveBeenCalled();
+  expect(
+    screen.getByRole("button", { name: "Show details for Nova, Second" }),
+  ).toHaveFocus();
+  // locating is not navigation — no detail route is opened
+  expect(window.location.hash).toBe("");
+  expect(screen.queryByText("Account detail")).not.toBeInTheDocument();
+  delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+});
+
+test("quick theme toggle applies dark and light immediately", async () => {
+  mockShellOverview();
+  render(<App />);
+  await screen.findByText("Atlas");
+  expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+  fireEvent.click(screen.getByRole("button", { name: "Toggle theme" }));
+  expect(document.documentElement).toHaveAttribute("data-theme", "light");
+  fireEvent.click(screen.getByRole("button", { name: "Toggle theme" }));
+  expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+});
+
+test("hides the notification dot while no account is low", async () => {
+  const healthy: Overview = {
+    ...shellOverview,
+    accounts: shellOverview.accounts.map((entry) => ({
+      ...entry,
+      snapshot: {
+        ...entry.snapshot,
+        windows: entry.snapshot.windows.map((window) => ({
+          ...window,
+          used: "10",
+          remaining: "90",
+          usedPercent: 10,
+          remainingPercent: 90,
+        })),
+      },
+    })),
+  };
+  vi.mocked(ipc.getOverview).mockResolvedValue(healthy);
+  vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
+  render(<App />);
+  await screen.findByText("Atlas");
+  const bell = screen.getByRole("button", { name: "Notifications" });
+  expect(bell.querySelector(".notify-dot")).toBeNull();
+  fireEvent.click(bell);
+  expect(screen.getByText("No quota alerts right now.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Locate account" })).toBeNull();
+});
+
+test("locate from a non-overview view switches to overview and focuses the row", async () => {
+  const scrollSpy = vi.fn();
+  Object.defineProperty(Element.prototype, "scrollIntoView", {
+    value: scrollSpy,
+    configurable: true,
+    writable: true,
+  });
+  mockShellOverview();
+  render(<App />);
+  await screen.findByText("Atlas");
+
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  expect(
+    screen.getByRole("navigation", { name: "Settings sections" }),
+  ).toBeInTheDocument();
+
+  // the settings view has its own "Notifications" nav button — scope to the top bar
+  const bell = within(screen.getByRole("banner")).getByRole("button", {
+    name: "Notifications",
+  });
+  fireEvent.click(bell);
+  fireEvent.click(screen.getByRole("button", { name: "Locate account" }));
+
+  // the row only exists on the overview view — locating must switch there
+  expect(
+    screen.getByRole("heading", { name: "A clearer view of your quotas." }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Show details for Nova, Second" }),
+  ).toHaveFocus();
+  expect(scrollSpy).toHaveBeenCalled();
+  expect(window.location.hash).toBe("");
+  delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+});
+
+test("locate reveals an account hidden by the search filter", async () => {
+  const scrollSpy = vi.fn();
+  Object.defineProperty(Element.prototype, "scrollIntoView", {
+    value: scrollSpy,
+    configurable: true,
+    writable: true,
+  });
+  mockShellOverview();
+  render(<App />);
+  await screen.findByText("Atlas");
+
+  fireEvent.click(screen.getByRole("button", { name: "Search accounts" }));
+  fireEvent.change(
+    screen.getByPlaceholderText("Filter by name, alias, or source"),
+    { target: { value: "First" } },
+  );
+  // the low account (Nova / Second) is filtered out — its row is not rendered
+  expect(screen.queryByText("Second")).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
+  fireEvent.click(screen.getByRole("button", { name: "Locate account" }));
+
+  expect(screen.getByText("Second")).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Show details for Nova, Second" }),
+  ).toHaveFocus();
+  expect(scrollSpy).toHaveBeenCalled();
+  delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+});
