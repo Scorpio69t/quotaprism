@@ -74,7 +74,7 @@ test("panel window (?panel=1) renders the shared tray panel and hides on Escape"
   const { ipc } = await import("./ipc");
   vi.mocked(ipc.getOverview).mockResolvedValue(overview);
   render(<App />);
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".ta-name strong" });
 
   // panel renders the shared tray panel
   expect(screen.getByLabelText("Tray quick panel")).toBeInTheDocument();

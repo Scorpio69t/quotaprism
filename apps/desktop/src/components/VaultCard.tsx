@@ -58,8 +58,15 @@ export function VaultCard({
 }: VaultCardProps) {
   const copyDiagnostics = async () => {
     const summary = redactedDiagnostics(accounts, language);
+    // F27: a missing clipboard API is a failure — `await undefined` used to
+    // report success. Rejected writeText fails the same way.
+    const writeText = navigator.clipboard?.writeText;
+    if (!writeText) {
+      onToast(pick(copy.copy_failed_try_again, language));
+      return;
+    }
     try {
-      await navigator.clipboard?.writeText(summary);
+      await navigator.clipboard!.writeText(summary);
       onToast(pick(copy.redacted_diagnostics_copied, language));
     } catch {
       onToast(pick(copy.copy_failed_try_again, language));

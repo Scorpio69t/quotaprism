@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ChevronRight,
   Gauge,
+  KeyRound,
   Plus,
   RefreshCw,
   SlidersHorizontal,
@@ -20,7 +21,14 @@ import {
   type EvidenceStatus,
   type QuotaView,
 } from "../accountStatus";
-import { copy, localeFor, pick, type Language } from "../i18n";
+import {
+  agoLabel,
+  copy,
+  localeFor,
+  pick,
+  trayEmptyBody,
+  type Language,
+} from "../i18n";
 
 export type AccountSort = "default" | "lowest";
 
@@ -93,7 +101,8 @@ function balanceRows(
         value: splits
           .map(
             (split) =>
-              `${balanceLabel(split.kind, language, copy.balance.zh)} ${amountText(split, language)}`,
+              // F32: the kind-less fallback is the language-correct "Balance"
+              `${balanceLabel(split.kind, language, pick(copy.balance, language))} ${amountText(split, language)}`,
           )
           .join(" · "),
         small: true,
@@ -329,8 +338,10 @@ export function TrayPanel({
             )}
           </div>
           {updatedAt && (
+            // F31: relative freshness in the head (prototype renderTray);
+            // the expanded row keeps the absolute local time
             <span className="tray-updated">
-              {pick(copy.updated, language)} {formatTime(updatedAt, language)}
+              {pick(copy.updated, language)} {agoLabel(updatedAt, language)}
             </span>
           )}
         </div>
@@ -370,6 +381,8 @@ export function TrayPanel({
           ))}
         </div>
         <label className="select-pill">
+          {/* F36: same leading icon as the dashboard sort pill */}
+          <SlidersHorizontal size={14} aria-hidden="true" />
           <select
             aria-label={pick(copy.sort_accounts, language)}
             value={accountSort}
@@ -391,17 +404,36 @@ export function TrayPanel({
         </label>
       </div>
       <div className="tray-list">
-        {accounts.map((account) => (
-          <TrayRow
-            key={account.accountId}
-            account={account}
-            view={view}
-            language={language}
-            markClass={markClassFor(account)}
-            evidence={evidenceFor(account)}
-            updatedAt={account.snapshot.observedAt}
-          />
-        ))}
+        {accounts.length === 0 ? (
+          // F35 (views.js:1137-1138): the panel explains the empty state and
+          // offers the connect action instead of a blank list
+          <div className="empty-state">
+            <div className="empty-icon" aria-hidden="true">
+              <KeyRound size={18} />
+            </div>
+            <h4>{pick(copy.trayNoAccounts, language)}</h4>
+            <p>{pick(trayEmptyBody, language)}</p>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={onAddAccount}
+            >
+              {pick(copy.addAccount, language)}
+            </button>
+          </div>
+        ) : (
+          accounts.map((account) => (
+            <TrayRow
+              key={account.accountId}
+              account={account}
+              view={view}
+              language={language}
+              markClass={markClassFor(account)}
+              evidence={evidenceFor(account)}
+              updatedAt={account.snapshot.observedAt}
+            />
+          ))
+        )}
       </div>
       <div className="tray-foot">
         <button

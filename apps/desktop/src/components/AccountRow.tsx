@@ -1,8 +1,15 @@
 import { Fragment, useState } from "react";
-import { ChevronRight, Clock } from "lucide-react";
+import { ChevronRight, Clock, Trash } from "lucide-react";
 import type { AccountSnapshot, QuotaWindow } from "../generated/types";
 import { ipc } from "../ipc";
-import { copy, localeFor, pick, type Language } from "../i18n";
+import {
+  agoLabel,
+  copy,
+  localeFor,
+  periodWords,
+  pick,
+  type Language,
+} from "../i18n";
 import { Modal } from "./Modal";
 import {
   accountStatus,
@@ -24,15 +31,20 @@ function localTime(value: string, language: Language): string {
   }).format(new Date(value));
 }
 
-function periodText(
-  quota: QuotaWindow,
+/** Unified period words (F19): periodWords is the only source. */
+function periodWord(
+  kind: QuotaWindow["period"]["kind"],
   language: Language,
-  strings: { rolling: string; fixedPeriod: string; periodUnavailable: string },
 ): string {
+  if (kind === "rolling") return pick(periodWords.rolling, language);
+  if (kind === "fixed") return pick(periodWords.fixed, language);
+  return pick(periodWords.unknown, language);
+}
+
+function periodText(quota: QuotaWindow, language: Language): string {
   if (quota.period.kind === "rolling")
-    return `${strings.rolling} · ${quota.period.seconds}${pick(copy.seconds, language)}`;
-  if (quota.period.kind === "fixed") return strings.fixedPeriod;
-  return strings.periodUnavailable;
+    return `${periodWord("rolling", language)} · ${quota.period.seconds}${pick(copy.seconds, language)}`;
+  return periodWord(quota.period.kind, language);
 }
 
 type AccountRowProps = {
@@ -42,9 +54,6 @@ type AccountRowProps = {
   strings: ValueStrings & {
     balance: string;
     source: string;
-    rolling: string;
-    fixedPeriod: string;
-    periodUnavailable: string;
     lowRemaining: string;
     nextRecovery: string;
     resets: string;
@@ -59,9 +68,12 @@ type AccountRowProps = {
 /**
  * Single-layer account list row (DESIGN.md:59): mark · name/alias · source |
  * window lines with meters | primary value + value text | status pill /
- * updated | chevron. Expanded via aria-expanded shows every window, the source
- * and the observedAt (UTC → local). Balances stay per kind + currency with no
- * meters or percentages.
+ * updated | chevron. The 6-track grid follows the prototype
+ * app.css:1339 — no .row-main wrapper, so compact sizes can drop the value
+ * column and merge the big value into the quota line (F12/F13/F23).
+ * Expanded via aria-expanded shows every window, the source and the
+ * observedAt (UTC → local). Balances stay per kind + currency with no meters
+ * or percentages.
  */
 export function AccountRow({
   account,
@@ -159,110 +171,117 @@ export function AccountRow({
               </span>
             </span>
           </span>
-          <span className="row-main">
-            <span className="row-quota">
-              {windows.map((window, index) => {
-                const percent =
-                  view === "remaining"
-                    ? window.remainingPercent
-                    : window.usedPercent;
-                const low =
-                  window.remainingPercent !== null &&
-                  window.remainingPercent <= 15;
-                const isPrimary = index === primaryIndex;
-                // One line per window (DESIGN.md:59): label · period | meter | value.
-                return (
-                  <span
-                    className={isPrimary ? "q-line is-primary" : "q-line"}
-                    key={`${window.windowId}-${window.label}`}
-                  >
-                    <span className="q-label">
-                      {/* label stays its own text node (exact-text queries) */}
-                      <span>{quotaLabel(window, language)}</span>
-                      <span>
-                        {" "}
-                        ·{" "}
-                        {window.period.kind === "rolling"
-                          ? pick(copy.rolling, language)
-                          : window.period.kind === "fixed"
-                            ? pick(copy.fixed, language)
-                            : pick(copy.unknown, language)}
-                      </span>
-                      {/* per-window percent; the primary's duplicate .row-big is
-                          split spans so this stays the only exact "N%" node */}
-                      <strong className={low ? "q-pct warning-text" : "q-pct"}>
-                        {percent === null
-                          ? "—"
-                          : `${Number(percent.toFixed(1))}%`}
-                      </strong>
-                    </span>
-                    {percent !== null ? (
+          <span className="row-quota">
+            {windows.map((window, index) => {
+              const percent =
+                view === "remaining"
+                  ? window.remainingPercent
+                  : window.usedPercent;
+              const low =
+                window.remainingPercent !== null &&
+                window.remainingPercent <= 15;
+              const isPrimary = index === primaryIndex;
+              // One line per window (DESIGN.md:59): label · period | meter | value.
+              return (
+                <span
+                  className={isPrimary ? "q-line is-primary" : "q-line"}
+                  key={`${window.windowId}-${window.label}`}
+                >
+                  <span className="q-label">
+                    {/* label stays its own text node (exact-text queries) */}
+                    <span>{quotaLabel(window, language)}</span>
+                    <span> · {periodWord(window.period.kind, language)}</span>
+                  </span>
+                  {percent !== null ? (
+                    <span
+                      className="meter"
+                      role="progressbar"
+                      aria-label={`${quotaLabel(window, language)} ${view === "used" ? strings.used : strings.remaining}`}
+                      aria-valuenow={percent}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                    >
                       <span
-                        className="meter"
-                        role="progressbar"
-                        aria-label={`${quotaLabel(window, language)} ${view === "used" ? strings.used : strings.remaining}`}
-                        aria-valuenow={percent}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                      >
-                        <span
-                          className={low ? "meter-fill low" : "meter-fill"}
-                          style={{ width: `${percent}%` }}
-                        />
-                      </span>
-                    ) : (
-                      <span className="meter unknown" aria-hidden="true" />
-                    )}
-                    <span className="q-sub">
-                      <span className="q-sub-text">
-                        {windowValueText(window, view, language, strings)}
-                      </span>
-                      {low && (
-                        <span className="low-label">
-                          {strings.lowRemaining}
-                        </span>
-                      )}
+                        className={low ? "meter-fill low" : "meter-fill"}
+                        style={{ width: `${percent}%` }}
+                      />
                     </span>
+                  ) : (
+                    <span className="meter unknown" aria-hidden="true" />
+                  )}
+                  <span className="q-sub">
+                    {/* F13: the big value merges into the primary line at
+                        compact sizes (hidden at wide, where .row-val shows it).
+                        Split spans keep "N%" unique to .row-big. */}
+                    {isPrimary &&
+                      (primary === null ? null : (
+                        <span
+                          className={
+                            percent === null
+                              ? "q-val num unknown"
+                              : low
+                                ? "q-val num low"
+                                : "q-val num"
+                          }
+                          aria-hidden="true"
+                        >
+                          {percent === null ? (
+                            "—"
+                          ) : (
+                            <>
+                              <span>{Number(percent.toFixed(1))}</span>
+                              <span className="pct">%</span>
+                            </>
+                          )}
+                        </span>
+                      ))}
+                    <span className="q-sub-text">
+                      {windowValueText(window, view, language, strings)}
+                    </span>
+                    {low && (
+                      <span className="low-label">{strings.lowRemaining}</span>
+                    )}
                   </span>
-                );
-              })}
-            </span>
-            <span className="row-val">
-              {primary === null ? (
-                <strong className="row-big num">—</strong>
-              ) : (
-                <>
-                  {/* split spans keep "N%" unique to .q-pct (exact-text queries) */}
-                  <strong className="row-big num">
-                    {(() => {
-                      const percent =
-                        view === "remaining"
-                          ? primary.remainingPercent
-                          : primary.usedPercent;
-                      return percent === null ? (
-                        "—"
-                      ) : (
-                        <>
-                          <span>{Number(percent.toFixed(1))}</span>
-                          <span className="pct">%</span>
-                        </>
-                      );
-                    })()}
-                  </strong>
-                  <span className="row-delta">
-                    {view === "used" ? strings.used : strings.remaining}
-                  </span>
-                </>
-              )}
-            </span>
+                </span>
+              );
+            })}
+          </span>
+          <span className="row-val">
+            {primary === null ? (
+              <strong className="row-big num">—</strong>
+            ) : (
+              <>
+                {/* the one exact "N%" text node in a row (hero/dots/q-val
+                    split theirs so exact-text queries stay unambiguous) */}
+                <strong className="row-big num">
+                  {(() => {
+                    const percent =
+                      view === "remaining"
+                        ? primary.remainingPercent
+                        : primary.usedPercent;
+                    return percent === null
+                      ? "—"
+                      : `${Number(percent.toFixed(1))}%`;
+                  })()}
+                </strong>
+                <span className="row-delta">
+                  {view === "used" ? strings.used : strings.remaining}
+                </span>
+              </>
+            )}
           </span>
           <span className="row-side">
             <span className={`status-pill ${status}`}>
               {statusLabel(status, language)}
             </span>
-            <span className="row-updated">
-              <Clock size={11} aria-hidden="true" /> {strings.updated}{" "}
-              {localTime(account.snapshot.observedAt, language)}
+            {/* F22: relative freshness in the row; the absolute local time
+                stays in the title and the expanded details */}
+            <span
+              className="row-updated"
+              title={localTime(account.snapshot.observedAt, language)}
+            >
+              <Clock size={11} aria-hidden="true" />{" "}
+              {agoLabel(account.snapshot.observedAt, language)}
             </span>
           </span>
           <ChevronRight size={14} className="row-go" aria-hidden="true" />
@@ -313,7 +332,7 @@ export function AccountRow({
           <Fragment key={`${window.windowId}-${window.label}-details`}>
             <div>
               <span>{quotaLabel(window, language)}</span>
-              <strong>{periodText(window, language, strings)}</strong>
+              <strong>{periodText(window, language)}</strong>
             </div>
             {window.nextRecoveryAt && (
               <div>
@@ -373,9 +392,11 @@ export function AccountRow({
           </p>
         )}
         <div className="modal-actions">
+          {/* F26 (views.js:1332-1335): secondary cancel, solid danger
+              confirm with the trash icon — never a soft outline */}
           <button
             type="button"
-            className="btn btn-ghost btn-sm"
+            className="btn btn-secondary"
             onClick={() => setConfirming(false)}
             disabled={removing}
           >
@@ -383,10 +404,11 @@ export function AccountRow({
           </button>
           <button
             type="button"
-            className="btn btn-danger-soft btn-sm"
+            className="btn btn-danger"
             onClick={() => void remove()}
             disabled={removing}
           >
+            <Trash size={15} aria-hidden="true" />
             {removing
               ? pick(copy.removing, language)
               : pick(copy.confirm_removal, language)}

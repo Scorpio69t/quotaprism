@@ -20,6 +20,7 @@ import {
   copy,
   isZh,
   localeFor,
+  locateFailed,
   lowWindowAlert,
   needsAttention,
   pick,
@@ -31,6 +32,7 @@ import {
   accountStatus,
   evidenceStatusFor,
   markClassFor as markClassForId,
+  sourceLabel,
   type EvidenceStatus,
   type QuotaView,
 } from "./accountStatus";
@@ -76,25 +78,63 @@ async function safeInvoke<T>(
 
 /**
  * Search filter for the top-bar search popover: matches provider name, alias
- * and source label. Pure visibility filter — relative order is preserved, so
- * sorting is never affected.
+ * and the displayed source label (F20 — the row's src-tag text, so searching
+ * "Verified"/"已验证" finds the verified tier). Pure visibility filter —
+ * relative order is preserved, so sorting is never affected.
  */
 export function filterAccounts(
   accounts: AccountSnapshot[],
   query: string,
   language: Language,
+  evidenceFor: (account: AccountSnapshot) => EvidenceStatus | undefined,
 ): AccountSnapshot[] {
   const needle = query.trim().toLowerCase();
   if (!needle) return accounts;
   return accounts.filter((account) => {
-    const isDemo = account.snapshot.source === "demo";
-    const sourceText = isDemo
-      ? `demo ${pick(copy.simulated_data_simulated_demo, language)}`
-      : `official ${pick(copy.official_api_experimental, language)}`;
+    const sourceText = sourceLabel(account, evidenceFor(account), language);
     return `${account.providerName} ${account.alias} ${sourceText}`
       .toLowerCase()
       .includes(needle);
   });
+}
+
+/**
+ * Decorate accounts with their lowest known remaining percent and sort them
+ * (lowest first with nulls last). Visibility filtering happens first and never
+ * reorders; the tray list sorts the same way but skips the query filter (F9).
+ */
+function sortedRows(
+  accounts: AccountSnapshot[],
+  accountSort: AccountSort,
+): Array<{
+  account: AccountSnapshot;
+  index: number;
+  lowest: number | null;
+}> {
+  const rows = accounts.map((account, index) => {
+    const known = account.snapshot.windows
+      .map((quota) => quota.remainingPercent)
+      .filter(
+        (percent): percent is number =>
+          percent !== null &&
+          Number.isFinite(percent) &&
+          percent >= 0 &&
+          percent <= 100,
+      );
+    return {
+      account,
+      index,
+      lowest: known.length ? Math.min(...known) : null,
+    };
+  });
+  if (accountSort === "lowest") {
+    rows.sort((a, b) => {
+      if (a.lowest === null) return b.lowest === null ? a.index - b.index : 1;
+      if (b.lowest === null) return -1;
+      return a.lowest - b.lowest || a.index - b.index;
+    });
+  }
+  return rows;
 }
 
 /**
@@ -459,6 +499,7 @@ export function App() {
   const toastSeq = useRef(0);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const locateSeq = useRef(0);
+  const handledLocate = useRef(0);
   const [pendingLocate, setPendingLocate] = useState<{
     id: string;
     seq: number;
@@ -621,39 +662,29 @@ export function App() {
         account.snapshot.windows.some((item) => item.remainingPercent === null),
     ) ?? false;
 
+  // Join helpers: evidence status comes from list_providers by provider name;
+  // provider ids come from the listAccounts join (AccountSnapshot has none).
+  const evidenceFor = (account: AccountSnapshot) =>
+    evidenceStatusFor(account.providerName, providers);
+  const markClassFor = (account: AccountSnapshot) =>
+    markClassForId(
+      providerIdByAccount.get(account.accountId),
+      account.providerName,
+    );
+
   // Visibility filter only: it never reorders, so the sort below is unaffected.
   const visible = overview
-    ? filterAccounts(overview.accounts, query, language)
+    ? filterAccounts(overview.accounts, query, language, evidenceFor)
     : null;
-  const accounts = visible
-    ? visible.map((account, index) => {
-        const known = account.snapshot.windows
-          .map((quota) => quota.remainingPercent)
-          .filter(
-            (percent): percent is number =>
-              percent !== null &&
-              Number.isFinite(percent) &&
-              percent >= 0 &&
-              percent <= 100,
-          );
-        return {
-          account,
-          index,
-          lowest: known.length ? Math.min(...known) : null,
-        };
-      })
-    : null;
-  if (accountSort === "lowest") {
-    accounts?.sort((a, b) => {
-      if (a.lowest === null) return b.lowest === null ? a.index - b.index : 1;
-      if (b.lowest === null) return -1;
-      return a.lowest - b.lowest || a.index - b.index;
-    });
-  }
+  const accounts = visible ? sortedRows(visible, accountSort) : null;
 
   const lowAlerts = lowAlertsFor(overview, language);
 
-  const trayAccountList = (accounts ?? []).map(({ account }) => account);
+  // F9: the tray shows every account — the dashboard's search filter is a
+  // dashboard concern; only the sort applies here.
+  const trayAccountList = overview
+    ? sortedRows(overview.accounts, accountSort).map(({ account }) => account)
+    : [];
   const latestObservedAt =
     overview && overview.accounts.length
       ? overview.accounts.reduce(
@@ -674,16 +705,6 @@ export function App() {
     setToasts((list) => list.filter((item) => item.id !== id));
   }, []);
 
-  // Join helpers: evidence status comes from list_providers by provider name;
-  // provider ids come from the listAccounts join (AccountSnapshot has none).
-  const evidenceFor = (account: AccountSnapshot) =>
-    evidenceStatusFor(account.providerName, providers);
-  const markClassFor = (account: AccountSnapshot) =>
-    markClassForId(
-      providerIdByAccount.get(account.accountId),
-      account.providerName,
-    );
-
   /**
    * Notification action: locate the account row and focus its expand button
    * (no detail route). The row only exists on the overview view and only when
@@ -695,7 +716,7 @@ export function App() {
     if (
       overview &&
       query &&
-      filterAccounts(overview.accounts, query, language).every(
+      filterAccounts(overview.accounts, query, language, evidenceFor).every(
         (account) => account.accountId !== accountId,
       )
     ) {
@@ -705,9 +726,13 @@ export function App() {
     setPendingLocate({ id: accountId, seq: locateSeq.current });
   };
 
-  // Pure DOM side effect once the locate commit renders the row (see locateAccount).
+  // Pure DOM side effect once the locate commit renders the row (see
+  // locateAccount). F7: a locate that cannot find the row is never silent —
+  // it keeps focus on the notifications trigger and says so in a toast.
   useEffect(() => {
     if (!pendingLocate) return;
+    if (handledLocate.current === pendingLocate.seq) return;
+    handledLocate.current = pendingLocate.seq;
     const row = document.getElementById(`account-${pendingLocate.id}`);
     if (row) {
       row.scrollIntoView?.({ block: "nearest" });
@@ -716,8 +741,9 @@ export function App() {
     }
     // Defensive fallback (e.g. the account was removed concurrently): keep
     // focus on the notifications trigger instead of letting it die at body.
+    pushToast(pick(locateFailed, language));
     document.querySelector<HTMLElement>("[data-notify-trigger]")?.focus();
-  }, [pendingLocate]);
+  }, [pendingLocate, pushToast, language]);
 
   const openConnect = (provider: ConnectProviderId | null) => {
     setShowConnect(provider);
@@ -822,14 +848,17 @@ export function App() {
     <>
       <div className="stage">
         <div className="app-window">
-          <IconRail view={view} onViewChange={setView} language={language} />
+          <IconRail
+            view={view}
+            onViewChange={setView}
+            language={language}
+            onToast={pushToast}
+          />
           <div className="workspace">
             <TopBar
               view={view}
               language={language}
-              onLanguageChange={setLanguage}
               theme={theme}
-              onThemeChange={setTheme}
               onToggleTheme={toggleTheme}
               query={query}
               onQueryChange={setQuery}
@@ -993,11 +1022,12 @@ export function App() {
                             )}
                           </div>
                         ) : (
+                          // F34: the section head already carries the
+                          // description — the planned block adds only the badge
                           <div className="settings-planned">
                             <span className="chip amber">
                               {pick(copy.plannedBadge, language)}
                             </span>
-                            <p>{pick(currentSection.desc, language)}</p>
                           </div>
                         )}
                       </section>

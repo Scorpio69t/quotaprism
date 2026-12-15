@@ -105,14 +105,26 @@ function mount(data: Overview["accounts"] = accounts) {
 }
 
 function switchToZh() {
-  fireEvent.change(screen.getByRole("combobox", { name: "Language" }), {
-    target: { value: "zh" },
-  });
+  // F10: language is a settings preference — the top-bar select is gone.
+  // Native click toggles the controlled radio (fireEvent.change does not).
+  fireEvent.click(
+    within(
+      screen.getByRole("navigation", { name: "Primary navigation" }),
+    ).getByRole("button", { name: "Settings" }),
+  );
+  (screen.getByRole("radio", { name: "Chinese" }) as HTMLInputElement).click();
+  // the rail is Chinese now — return to the overview with its zh names
+  fireEvent.click(
+    within(screen.getByRole("navigation", { name: "主导航" })).getByRole(
+      "button",
+      { name: "总览" },
+    ),
+  );
 }
 
 test("en copy renders across shell, top bar, hero, rows and right column", async () => {
   mount();
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
   // shell (rail)
   expect(
     within(
@@ -145,7 +157,7 @@ test("en copy renders across shell, top bar, hero, rows and right column", async
 
 test("zh copy renders across shell, top bar, hero, rows and right column", async () => {
   mount();
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
   switchToZh();
   expect(
     within(screen.getByRole("navigation", { name: "主导航" })).getByRole(
@@ -203,7 +215,7 @@ test("zh copy covers the five-state layer and popovers", async () => {
     revision: 1n,
   });
   render(<App />);
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
   switchToZh();
   expect(screen.getByText(/正在显示上次成功的数据。/)).toBeInTheDocument();
   cleanup();
@@ -219,7 +231,7 @@ test("zh copy covers the five-state layer and popovers", async () => {
 
   // popover (search)
   render(<App />);
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
   switchToZh();
   fireEvent.click(screen.getByRole("button", { name: "搜索账户" }));
   expect(screen.getByRole("dialog", { name: "搜索账户" })).toBeInTheDocument();
@@ -241,7 +253,7 @@ test("zh copy covers settings, toast, modal and the connect form", async () => {
     revision: 0n,
   });
   render(<App />);
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
   switchToZh();
 
   // settings
@@ -257,13 +269,17 @@ test("zh copy covers settings, toast, modal and the connect form", async () => {
   fireEvent.click(screen.getByRole("button", { name: "外观" }));
   expect(screen.getByRole("radiogroup", { name: "主题" })).toBeInTheDocument();
 
-  // toast
+  // toast (F27: the success path needs a working clipboard — jsdom has none)
   fireEvent.click(
     within(screen.getByRole("navigation", { name: "主导航" })).getByRole(
       "button",
       { name: "总览" },
     ),
   );
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText: vi.fn().mockResolvedValue(undefined) },
+    configurable: true,
+  });
   fireEvent.click(
     within(
       screen.getByText("本地保险库").closest("section") as HTMLElement,
@@ -289,7 +305,7 @@ test("zh copy covers settings, toast, modal and the connect form", async () => {
 
 test("tray panel copy renders in en and zh", async () => {
   mount();
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
 
   // EN — the tray view hosts the same TrayPanel the ?panel=1 window renders
   fireEvent.click(

@@ -23,9 +23,7 @@ export type LowAlert = {
 type TopBarProps = {
   view: ShellView;
   language: Language;
-  onLanguageChange: (language: Language) => void;
   theme: "system" | "light" | "dark";
-  onThemeChange: (theme: "system" | "light" | "dark") => void;
   /** Quick dark/light switch; applied immediately. */
   onToggleTheme: () => void;
   query: string;
@@ -43,14 +41,15 @@ type TopBarProps = {
  * Window top bar (DESIGN.md:56): page title + context subtitle on the left,
  * then 38px round icon buttons (search / notifications / refresh / theme) and
  * the white primary pill. Search filters the account list only; notification
- * entries locate an account row (no detail navigation).
+ * entries locate an account row (no detail navigation). Language and theme
+ * preference live on the settings page (F10) — the top bar keeps only the
+ * quick theme toggle. The search and notifications popovers are a single-slot
+ * mutex (F8): opening one closes the other.
  */
 export function TopBar({
   view,
   language,
-  onLanguageChange,
   theme,
-  onThemeChange,
   onToggleTheme,
   query,
   onQueryChange,
@@ -62,13 +61,15 @@ export function TopBar({
   hasReal,
   onAddAccount,
 }: TopBarProps) {
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [notifyOpen, setNotifyOpen] = useState(false);
+  // F8: one popover at a time — "search" | "bell" | null.
+  const [openPopover, setOpenPopover] = useState<"search" | "bell" | null>(
+    null,
+  );
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (searchOpen) searchInputRef.current?.focus();
-  }, [searchOpen]);
+    if (openPopover === "search") searchInputRef.current?.focus();
+  }, [openPopover]);
 
   const title = pick(shellTitles[view], language);
   const resolvedDark =
@@ -103,52 +104,16 @@ export function TopBar({
         </div>
       </div>
       <div className="top-actions">
-        <label className="appearance-control">
-          <span className="sr-only">{pick(copy.languageLabel, language)}</span>
-          <select
-            aria-label={pick(copy.languageLabel, language)}
-            value={language}
-            onChange={(event) =>
-              onLanguageChange(event.target.value === "zh" ? "zh" : "en")
-            }
-          >
-            <option value="en">
-              {pick(copy.language_option_en, language)}
-            </option>
-            <option value="zh">
-              {pick(copy.language_option_zh, language)}
-            </option>
-          </select>
-        </label>
-        <label className="appearance-control">
-          <span className="sr-only">{pick(copy.themeLabel, language)}</span>
-          <select
-            aria-label={pick(copy.themeLabel, language)}
-            value={theme}
-            onChange={(event) => {
-              const value = event.target.value;
-              onThemeChange(
-                value === "light"
-                  ? "light"
-                  : value === "dark"
-                    ? "dark"
-                    : "system",
-              );
-            }}
-          >
-            <option value="system">{pick(copy.themeSystem, language)}</option>
-            <option value="light">{pick(copy.themeLight, language)}</option>
-            <option value="dark">{pick(copy.themeDark, language)}</option>
-          </select>
-        </label>
         <Popover
           label={pick(copy.search_accounts, language)}
-          open={searchOpen}
-          onOpenChange={setSearchOpen}
+          open={openPopover === "search"}
+          onOpenChange={(open) => setOpenPopover(open ? "search" : null)}
           trigger={
             <button
               type="button"
-              className={searchOpen ? "icon-btn active" : "icon-btn"}
+              className={
+                openPopover === "search" ? "icon-btn active" : "icon-btn"
+              }
               aria-label={pick(copy.search_accounts, language)}
             >
               <Search size={17} aria-hidden="true" />
@@ -174,12 +139,14 @@ export function TopBar({
         </Popover>
         <Popover
           label={pick(copy.notifications, language)}
-          open={notifyOpen}
-          onOpenChange={setNotifyOpen}
+          open={openPopover === "bell"}
+          onOpenChange={(open) => setOpenPopover(open ? "bell" : null)}
           trigger={
             <button
               type="button"
-              className={notifyOpen ? "icon-btn active" : "icon-btn"}
+              className={
+                openPopover === "bell" ? "icon-btn active" : "icon-btn"
+              }
               aria-label={pick(copy.notifications, language)}
               data-notify-trigger=""
             >
@@ -200,7 +167,7 @@ export function TopBar({
                     type="button"
                     className="notify-action"
                     onClick={() => {
-                      setNotifyOpen(false);
+                      setOpenPopover(null);
                       onLocateAccount(alert.accountId);
                     }}
                   >

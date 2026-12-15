@@ -1,4 +1,3 @@
-import { useState } from "react";
 import {
   KeyRound,
   LayoutGrid,
@@ -7,7 +6,6 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { copy, pick, type Language } from "../i18n";
-import { Popover } from "./Popover";
 
 export type ShellView = "overview" | "connect" | "tray" | "settings";
 
@@ -15,6 +13,9 @@ type IconRailProps = {
   view: ShellView;
   onViewChange: (view: ShellView) => void;
   language: Language;
+  /** F6: the local-first note is a toast (views.js show-local-note), never a
+   * popover — the rail sits inside .app-window where overflow clips a dropdown. */
+  onToast: (message: string) => void;
 };
 
 /** Brand logo mark — gBrand gradient (design/prototype-v3/index.html:14-17). */
@@ -54,11 +55,15 @@ function BrandGauge() {
 
 /**
  * 76px icon rail (DESIGN.md:55): brand gauge, four primary navigation buttons
- * (aria-current on the active one) and the bottom "local-first" shield button
- * with an explanatory popover.
+ * (aria-current on the active one) and the bottom "local-first" shield button.
+ * The shield explains itself with a toast (F6, prototype app.js:486-488).
  */
-export function IconRail({ view, onViewChange, language }: IconRailProps) {
-  const [noteOpen, setNoteOpen] = useState(false);
+export function IconRail({
+  view,
+  onViewChange,
+  language,
+  onToast,
+}: IconRailProps) {
   const items: Array<{
     id: ShellView;
     label: string;
@@ -113,26 +118,19 @@ export function IconRail({ view, onViewChange, language }: IconRailProps) {
         })}
       </nav>
       <div className="rail-bottom">
-        <Popover
-          label={pick(copy.local_first_status, language)}
-          open={noteOpen}
-          onOpenChange={setNoteOpen}
-          trigger={
-            <button
-              type="button"
-              className="rail-avatar"
-              aria-label={pick(copy.local_first_status, language)}
-              title={pick(copy.local_first_data_stays_on_device, language)}
-            >
-              <ShieldCheck size={18} aria-hidden="true" />
-            </button>
+        <button
+          type="button"
+          className="rail-avatar"
+          aria-label={pick(copy.local_first_status, language)}
+          title={pick(copy.local_first_data_stays_on_device, language)}
+          onClick={() =>
+            onToast(
+              pick(copy.data_is_stored_locally_credentials_stay_in_y, language),
+            )
           }
         >
-          <h3>{pick(copy.private_by_design, language)}</h3>
-          <p className="popover-text">
-            {pick(copy.data_is_stored_locally_credentials_stay_in_y, language)}
-          </p>
-        </Popover>
+          <ShieldCheck size={18} aria-hidden="true" />
+        </button>
       </div>
     </aside>
   );

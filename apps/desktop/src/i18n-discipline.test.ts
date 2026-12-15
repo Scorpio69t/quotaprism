@@ -10,12 +10,19 @@ import { expect, test } from "vitest";
  * outside the dictionary module.
  */
 
-function sourceFiles(dir: string, acc: string[] = []): string[] {
+function sourceFiles(
+  dir: string,
+  acc: string[] = [],
+  includeTests = false,
+): string[] {
   for (const entry of readdirSync(dir)) {
     const path = join(dir, entry);
     if (statSync(path).isDirectory()) {
-      sourceFiles(path, acc);
-    } else if (/\.(ts|tsx)$/.test(entry) && !entry.includes(".test.")) {
+      sourceFiles(path, acc, includeTests);
+    } else if (
+      /\.(ts|tsx)$/.test(entry) &&
+      (includeTests || !entry.includes(".test."))
+    ) {
       acc.push(path);
     }
   }
@@ -46,4 +53,35 @@ test("no local zh/en copy tables outside i18n.ts", () => {
     /zh:\s*["'`]/.test(readFileSync(path, "utf8")),
   );
   expect(offenders).toEqual([]);
+});
+
+test("the Language type is declared only in i18n.ts (F42)", () => {
+  // declarations only — `import { type Language }` modifiers are fine
+  const declaration = /^(export )?(type|interface) Language\b/m;
+  const offenders = files.filter((path) =>
+    declaration.test(readFileSync(path, "utf8")),
+  );
+  expect(offenders).toEqual([]);
+});
+
+test("no orphan keys in the copy dictionary (F33)", () => {
+  // every top-level key of `copy` must be referenced as `copy.<key>` somewhere
+  // in src (dictionary and test files included) — dead keys are deleted, never
+  // kept "for later"
+  const dict = readFileSync(join("src", "i18n.ts"), "utf8");
+  const start = dict.indexOf("export const copy");
+  const end = dict.indexOf("} as const;");
+  expect(start, "copy dict not found").toBeGreaterThanOrEqual(0);
+  expect(end, "copy dict end not found").toBeGreaterThan(start);
+  const keys = [
+    ...dict.slice(start, end).matchAll(/^  ([A-Za-z0-9_]+):/gm),
+  ].map((match) => match[1]);
+  expect(keys.length, "copy key parse broke").toBeGreaterThan(100);
+  const corpus = sourceFiles("src", [], true)
+    .map((path) => readFileSync(path, "utf8"))
+    .join("\n");
+  const orphans = keys.filter(
+    (key) => !new RegExp(`copy\\.${key}\\b`).test(corpus),
+  );
+  expect(orphans, "copy keys with zero references").toEqual([]);
 });

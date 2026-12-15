@@ -5,6 +5,7 @@ import {
   heroFootCounts,
   heroLowChip,
   pick,
+  quotaShortLabel,
   type Language,
 } from "../i18n";
 import {
@@ -84,7 +85,9 @@ export function HeroCard({
       focus.window.windowId === row.window.windowId;
     return {
       key: `${row.account.accountId}-${row.window.windowId}`,
-      label: `${quotaLabel(row.window, language)} · ${row.account.providerName.split(" ")[0]}`,
+      // F15: short window label under the column (prototype data.js `short`);
+      // the full label stays on the column title
+      label: `${quotaShortLabel(row.window.windowId, quotaLabel(row.window, language), language)} · ${row.account.providerName.split(" ")[0]}`,
       value: row.value,
       low,
       focus: isFocus,
@@ -179,10 +182,11 @@ export function HeroCard({
                     <span className="pct">%</span>
                   </div>
                   <div className="hero-meta">
-                    {/* one text node: provider names and aliases must stay unique
-                    to the rows for exact-text queries */}
+                    {/* F16 (views.js:250): name as text, alias in its own
+                        styled span */}
                     <div className="hero-account">
-                      {`${focus.account.providerName} · ${focus.account.alias}`}
+                      {focus.account.providerName}{" "}
+                      <span className="alias">{focus.account.alias}</span>
                     </div>
                     <div className="hero-window">
                       {`${quotaLabel(focus.window, language)} · ${windowValueText(focus.window, view, language, valueStrings)}`}

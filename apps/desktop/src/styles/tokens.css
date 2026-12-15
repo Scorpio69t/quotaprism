@@ -182,3 +182,26 @@
    The five .mark-* rules (verbatim design/prototype-v3/css/app.css:1307-1311) live in
    ../styles.css right after .provider-mark: they must cascade after the fallback
    plate on .provider-mark or they would lose the tie on specificity. */
+
+/* Vendor mark gradients — verbatim design/prototype-v3/css/app.css:1307-1311.
+   The neutral fallback plate sits first so any unmatched mark still paints
+   (never a transparent badge on white text). */
+.provider-mark {
+  background: linear-gradient(145deg, #3a3f4a, #1c1f26);
+}
+
+.mark-atlas {
+  background: linear-gradient(145deg, #5b8fd6, #2f5fa8);
+}
+.mark-nova {
+  background: linear-gradient(145deg, #f6b16b, #c2621c);
+}
+.mark-orbit {
+  background: linear-gradient(145deg, #6b7280, #3f444d);
+}
+.mark-deepseek {
+  background: linear-gradient(145deg, #8b5cf6, #6d28d9);
+}
+.mark-openrouter {
+  background: linear-gradient(145deg, #6366f1, #4338ca);
+}

@@ -7,11 +7,12 @@ import {
   copy,
   pick,
 } from "./i18n";
+// F42: one Language type — imported from the dictionary module, never re-declared
+import type { Language } from "./i18n";
 import type { FormEvent } from "react";
 import { KeyRound, ShieldCheck } from "lucide-react";
 import { ipc } from "./ipc";
 
-type Language = "en" | "zh";
 export type ConnectProviderId = "deepseek" | "openrouter";
 
 function connectionError(

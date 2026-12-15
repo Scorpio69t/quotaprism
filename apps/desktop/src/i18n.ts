@@ -145,14 +145,6 @@ export const copy = {
   plannedBadge: { zh: "Planned", en: "Planned" },
 
   // ---- consolidated UI copy (S6) ----
-  simulated_data_simulated_demo: {
-    zh: "模拟数据 模拟演示 演示",
-    en: "simulated data simulated demo",
-  },
-  official_api_experimental: {
-    zh: "官方 API 实验性",
-    en: "official api experimental",
-  },
   balance_insufficient_for_api_calls: {
     zh: "余额不足以调用 API",
     en: "Balance insufficient for API calls",
@@ -268,8 +260,6 @@ export const copy = {
   hide: { zh: "隐藏", en: "Hide" },
   show: { zh: "显示", en: "Show" },
   details_for: { zh: "详情：", en: "details for" },
-  rolling: { zh: "滚动", en: "Rolling" },
-  fixed: { zh: "固定", en: "Fixed" },
   balance_sufficient_for_api_calls: {
     zh: "余额足以调用 API",
     en: "Balance sufficient for API calls",
@@ -316,7 +306,6 @@ export const copy = {
     zh: "本地优先 · 数据仅存本机",
     en: "Local-first · data stays on this device",
   },
-  private_by_design: { zh: "本地优先", en: "Private by design" },
   data_is_stored_locally_credentials_stay_in_y: {
     zh: "数据保存在本机；凭据保存在系统凭据库。已连接账户仅向官方 API 请求数据。",
     en: "Data is stored locally; credentials stay in your system credential store. Connected accounts request data from the official API only.",
@@ -376,9 +365,6 @@ export const copy = {
     zh: "复制脱敏诊断",
     en: "Copy redacted diagnostics",
   },
-
-  language_option_en: { zh: "English", en: "English" },
-  language_option_zh: { zh: "中文", en: "中文" },
 } as const;
 
 export type SettingsSectionId = (typeof copy.settingsSections)[number]["id"];
@@ -430,23 +416,21 @@ export function unitLabel(
 }
 
 /**
- * Amount line for a quota window (kept string-compatible with the locked
- * test formats "32 / 100 requests used" / "已用 32 / 100 次").
+ * Amount line for a quota window (F17, views.js:20-34): "amount / limit unit"
+ * with no view prefix or suffix — the same shape in both languages.
  */
-export function amountLine(
-  parts: {
-    word: string;
-    amount: string;
-    limit: string | null;
-    unit: string;
-    view: string;
-  },
-  language: Language,
-): string {
-  const limit = parts.limit !== null ? ` / ${parts.limit}` : "";
-  return language === "zh"
-    ? `${parts.word} ${parts.amount}${limit}${parts.unit === "%" ? "%" : ` ${parts.unit}`}`
-    : `${parts.amount}${limit} ${parts.unit} ${parts.view}`;
+export function amountLine(parts: {
+  word: string;
+  amount: string;
+  limit: string | null;
+  unit: string;
+  view: string;
+  hasLimit?: boolean;
+}): string {
+  const limit =
+    parts.limit !== null && parts.hasLimit !== false ? ` / ${parts.limit}` : "";
+  const unit = parts.unit === "%" ? "%" : ` ${parts.unit}`;
+  return `${parts.amount}${limit}${unit}`;
 }
 
 /** Connect-flow title and security note (views.js connect copy). */
@@ -534,9 +518,6 @@ export type Copy = {
   balance: string;
   source: string;
   simulatedDemo: string;
-  rolling: string;
-  fixedPeriod: string;
-  periodUnavailable: string;
   simulatedData: string;
   updated: string;
   emptyTitle: string;
@@ -556,9 +537,6 @@ export const rowCopy: Record<Language, Copy> = {
     balance: "Balance",
     source: "Source",
     simulatedDemo: "Simulated demo",
-    rolling: "Rolling",
-    fixedPeriod: "Fixed period",
-    periodUnavailable: "Period unavailable",
     simulatedData: "Simulated data",
     updated: "Updated",
     emptyTitle: "No accounts to show",
@@ -576,9 +554,6 @@ export const rowCopy: Record<Language, Copy> = {
     balance: "余额",
     source: "来源",
     simulatedDemo: "模拟演示",
-    rolling: "滚动周期",
-    fixedPeriod: "固定周期",
-    periodUnavailable: "周期不可用",
     simulatedData: "模拟数据",
     updated: "更新于",
     emptyTitle: "没有可显示的账户",
@@ -651,3 +626,68 @@ export function quotaLabelFor(
   }
   return labels[quota.windowId] ?? quota.label;
 }
+
+/* ---------- R1: short labels, relative time, unified periods, misc copy ---------- */
+
+/** Dot-chart column short label: known ids map, else the label's first segment. */
+export function quotaShortLabel(
+  windowId: string,
+  label: string,
+  language: Language,
+): string {
+  const shorts: Record<string, Pair> = {
+    rolling: { zh: "5h", en: "5h" },
+    weekly: { zh: "每周", en: "Weekly" },
+    credits: { zh: "积分", en: "Credits" },
+    token: { zh: "Token", en: "Token" },
+    "usage-total": { zh: "总用量", en: "Total" },
+    "usage-daily": { zh: "今日", en: "Daily" },
+    "usage-weekly": { zh: "本周", en: "Weekly" },
+    "usage-monthly": { zh: "本月", en: "Monthly" },
+  };
+  const hit = shorts[windowId];
+  if (hit) return pick(hit, language);
+  const segment = label.split("·")[0].trim();
+  return segment.split(/[\s]/)[0] || segment;
+}
+
+/** Relative freshness (prototype data.js agoLabel): 刚刚 / x 分钟前 / x 小时前… */
+export function agoLabel(value: string, language: Language): string {
+  const diff = Date.now() - new Date(value).getTime();
+  const minutes = Math.floor(diff / 60000);
+  if (!Number.isFinite(diff) || minutes < 1)
+    return language === "zh" ? "刚刚" : "just now";
+  if (minutes < 60)
+    return language === "zh" ? `${minutes} 分钟前` : `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24)
+    return language === "zh" ? `${hours} 小时前` : `${hours} hr ago`;
+  const days = Math.floor(hours / 24);
+  return language === "zh" ? `${days} 天前` : `${days} d ago`;
+}
+
+/** Unified period words (data.js:85/114/142 + expanded rows). */
+export const periodWords = {
+  rolling: { zh: "滚动", en: "Rolling" },
+  fixed: { zh: "固定周期", en: "Fixed period" },
+  unknown: { zh: "周期未提供", en: "Period unavailable" },
+} as const;
+
+/** Search no-results (views.js:471-474). */
+export function noMatch(query: string, language: Language): string {
+  return language === "zh"
+    ? `没有匹配 “${query}” 的账户`
+    : `No accounts match “${query}”`;
+}
+
+/** Locate fallback copy (notification action never fails silently — F7). */
+export const locateFailed: Pair = {
+  zh: "未能定位到该账户行。",
+  en: "Could not locate the account row.",
+};
+
+/** Tray empty state body (views.js:1137-1138); the title reuses trayNoAccounts. */
+export const trayEmptyBody: Pair = {
+  zh: "在仪表盘中连接只读账户后，这里会显示快捷额度概览。",
+  en: "Connect a read-only account from the dashboard to see a quick overview here.",
+};

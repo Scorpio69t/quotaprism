@@ -2,12 +2,16 @@ import { expect, test } from "vitest";
 import type { AccountSnapshot, QuotaWindow } from "./generated/types";
 import {
   accountStatus,
+  balanceLabel,
   focusWindow,
   heroWindowRows,
   markClassFor,
   sourceLabel,
   sourceTagClass,
+  windowValueText,
+  type ValueStrings,
 } from "./accountStatus";
+import { rowCopy } from "./i18n";
 import { litDotCount, DOT_COUNT } from "./components/DotChart";
 
 function window(over: Partial<QuotaWindow> = {}): QuotaWindow {
@@ -201,4 +205,90 @@ test("dot chart lighting is round(pct / 100 * 48)", () => {
   expect(litDotCount(null)).toBe(0);
   expect(litDotCount(150)).toBe(48);
   expect(litDotCount(-5)).toBe(0);
+});
+
+// F17: window value text is "amount / limit unit" — never a view word.
+const enStrings: ValueStrings = {
+  used: rowCopy.en.used,
+  remaining: rowCopy.en.remaining,
+  remainingUnavailable: rowCopy.en.remainingUnavailable,
+  usedUnavailable: rowCopy.en.usedUnavailable,
+};
+const zhStrings: ValueStrings = {
+  used: rowCopy.zh.used,
+  remaining: rowCopy.zh.remaining,
+  remainingUnavailable: rowCopy.zh.remainingUnavailable,
+  usedUnavailable: rowCopy.zh.usedUnavailable,
+};
+
+test("F17: value text formats amount / limit unit without a view word", () => {
+  const main = window({
+    used: "32",
+    remaining: "68",
+    limit: "100",
+    usedPercent: 32,
+    remainingPercent: 68,
+    unit: "request",
+  });
+  expect(windowValueText(main, "used", "en", enStrings)).toBe(
+    "32 / 100 requests",
+  );
+  expect(windowValueText(main, "remaining", "en", enStrings)).toBe(
+    "68 / 100 requests",
+  );
+  expect(windowValueText(main, "used", "zh", zhStrings)).toBe("32 / 100 次");
+});
+
+test("F17: a large amount without a limit keeps its number and unit", () => {
+  const large = window({
+    used: "9007199254740993",
+    unit: "token",
+    period: { kind: "unknown" },
+  });
+  expect(windowValueText(large, "used", "en", enStrings)).toBe(
+    "9007199254740993 tokens",
+  );
+});
+
+test("F17: percent-only windows show the percent, never the bare word", () => {
+  const weekly = window({
+    windowId: "weekly",
+    label: "Weekly",
+    unit: "percent",
+    remainingPercent: 45,
+    usedPercent: null,
+    period: { kind: "fixed" },
+  });
+  expect(windowValueText(weekly, "remaining", "en", enStrings)).toBe("45%");
+  // used side has nothing known — the unavailable word is the honest answer
+  expect(windowValueText(weekly, "used", "en", enStrings)).toBe(
+    "Used amount unavailable",
+  );
+});
+
+test("F17: all-unknown windows say unavailable and never zero", () => {
+  const unknown = window({ windowId: "unknown", unit: "token" });
+  expect(windowValueText(unknown, "remaining", "en", enStrings)).toBe(
+    "Remaining amount unavailable",
+  );
+  expect(windowValueText(unknown, "used", "en", enStrings)).toBe(
+    "Used amount unavailable",
+  );
+  // a known opposite-side amount is disclosed, still without inventing values
+  const partial = window({
+    windowId: "partial",
+    unit: "credit",
+    used: "0.123456789",
+  });
+  expect(windowValueText(partial, "remaining", "en", enStrings)).toBe(
+    "Remaining amount unavailable · Used: 0.123456789 credits",
+  );
+});
+
+test("F32: balance labels fall back to the language-correct Balance word", () => {
+  expect(balanceLabel(null, "en", "Balance")).toBe("Balance");
+  expect(balanceLabel(null, "zh", "余额")).toBe("余额");
+  expect(balanceLabel("total", "en", "Balance")).toBe("Available balance");
+  expect(balanceLabel("granted", "en", "Balance")).toBe("Granted balance");
+  expect(balanceLabel("topped_up", "en", "Balance")).toBe("Topped-up balance");
 });

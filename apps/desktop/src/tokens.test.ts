@@ -124,6 +124,12 @@ function expectTokensMatch(
   source: Map<string, string>,
   target: Map<string, string>,
 ): void {
+  // F3: an empty source must fail — a parse regression would otherwise make
+  // every comparison vacuously pass
+  expect(
+    source.size,
+    `${label}: prototype token block missing`,
+  ).toBeGreaterThan(0);
   expect(target.size, `${label}: app token block missing`).toBeGreaterThan(0);
   for (const [name, value] of source) {
     expect(target.get(name), `${label}: ${name}`).toBe(value);
@@ -320,4 +326,83 @@ test("primary button palette is white/black in dark and inverted in light", () =
   const btn = parseDeclarations(app.blocks.get(".btn-primary") ?? "");
   expect(btn.get("background")).toBe("var(--primary-bg)");
   expect(btn.get("color")).toBe("var(--primary-text)");
+});
+
+test("mark gradients and the fallback plate live in styles/tokens.css (F2)", () => {
+  // The anti-drift source of truth for the marks is the token layer — the
+  // values must equal design/prototype-v3/css/app.css:1307-1311 verbatim.
+  const tokenLayer = parseCss(appTokensCss);
+  for (const name of [...markClasses, "provider-mark"]) {
+    const body = tokenLayer.blocks.get(`.${name}`);
+    expect(body, `.${name} must be defined in styles/tokens.css`).toBeTruthy();
+  }
+  expect(
+    parseDeclarations(tokenLayer.blocks.get(".provider-mark") ?? "").get(
+      "background",
+    ),
+  ).toBe("linear-gradient(145deg, #3a3f4a, #1c1f26)");
+  for (const name of markClasses) {
+    const appBg = parseDeclarations(
+      tokenLayer.blocks.get(`.${name}`) ?? "",
+    ).get("background");
+    const protoBg = parseDeclarations(proto.blocks.get(`.${name}`) ?? "").get(
+      "background",
+    );
+    expect(appBg, `.${name} literal`).toBe(protoBg);
+    expect(appBg, `.${name} literal`).toMatch(
+      /^linear-gradient\(145deg, #[0-9a-f]{6}, #[0-9a-f]{6}\)$/,
+    );
+  }
+});
+
+test("glass surfaces keep a blur and prefers-reduced-transparency turns it off (F4)", () => {
+  for (const selector of [".popover", ".vault-card", ".toast"]) {
+    const rule = parseDeclarations(app.blocks.get(selector) ?? "");
+    const blur = rule.get("backdrop-filter");
+    expect(blur, `${selector} backdrop-filter`).toMatch(/^blur\(/);
+    expect(blur, `${selector} saturate`).toContain("saturate(");
+  }
+  let reduce: string | undefined;
+  for (const [prelude, body] of app.media) {
+    if (prelude.includes("prefers-reduced-transparency")) {
+      reduce = body;
+    }
+  }
+  expect(reduce, "missing prefers-reduced-transparency block").toBeTruthy();
+  const nested = parseCss(reduce ?? "");
+  for (const selector of [
+    ".vault-card",
+    ".toast",
+    ".modal-scrim",
+    ".popover",
+  ]) {
+    const rule = parseDeclarations(nested.blocks.get(selector) ?? "");
+    expect(rule.get("backdrop-filter"), `${selector} reduced`).toBe("none");
+    expect(rule.get("-webkit-backdrop-filter"), `${selector} reduced`).toBe(
+      "none",
+    );
+  }
+});
+
+test("segmented track uses the prototype translucent fills (F5)", () => {
+  const seg = parseDeclarations(app.blocks.get(".segmented") ?? "");
+  expect(seg.get("background")).toBe("rgba(0, 0, 0, 0.25)");
+  const light = parseDeclarations(
+    app.blocks.get('[data-theme="light"] .segmented') ?? "",
+  );
+  expect(light.get("background")).toBe("rgba(255, 255, 255, 0.55)");
+});
+
+test("prefers-contrast: more borders cover the modal card too (F28)", () => {
+  let more: string | undefined;
+  for (const [prelude, body] of app.media) {
+    if (prelude.includes("prefers-contrast: more")) {
+      more = body;
+    }
+  }
+  expect(more, "missing prefers-contrast: more block").toBeTruthy();
+  const nested = parseCss(more ?? "");
+  const rule = nested.blocks.get(".modal-card");
+  expect(rule, ".modal-card missing from the contrast list").toBeTruthy();
+  expect(parseDeclarations(rule ?? "").get("border-width")).toBe("2px");
 });

@@ -154,23 +154,24 @@ export function windowValueText(
   };
   const unit = unitFor(amount ?? "");
   if (amount !== null) {
-    return amountLine(
-      {
-        word: view === "used" ? strings.used : strings.remaining,
-        amount,
-        limit: quota.limit,
-        unit,
-        view,
-      },
-      language,
-    );
+    // F17 / views.js:20-34: amount + limit + unit, no view word; amount known
+    // without a limit still shows the number
+    return amountLine({
+      word: "",
+      amount,
+      limit: quota.limit,
+      unit,
+      view: "",
+      hasLimit: quota.limit !== null,
+    });
   }
   if (percent === null) {
     return view === "used"
       ? strings.usedUnavailable
       : `${strings.remainingUnavailable}${quota.used !== null ? ` · ${strings.used}: ${formatAmount(quota.used)}` : ""}`;
   }
-  return view === "used" ? strings.used : strings.remaining;
+  // percent known without amounts — show the percent (never the bare word)
+  return `${Number(percent.toFixed(1))}%`;
 }
 
 export function balanceLabel(

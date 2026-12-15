@@ -83,7 +83,7 @@ function mount(accounts: Overview["accounts"] = [account()]) {
 
 test("tab order runs icon rail → top bar → content", async () => {
   mount();
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
   const focusables = Array.from(
     document.querySelectorAll<HTMLElement>(
       'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
@@ -101,7 +101,7 @@ test("tab order runs icon rail → top bar → content", async () => {
 
 test("row expansion toggles with Enter and Space", async () => {
   mount();
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
   const toggle = screen.getByRole("button", {
     name: "Show details for Atlas, First",
   });
@@ -117,7 +117,7 @@ test("row expansion toggles with Enter and Space", async () => {
 
 test("hero segmented and sort select are keyboard-operable", async () => {
   mount();
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
   const tablist = screen.getByRole("tablist", { name: "Quota view" });
   const usedTab = within(tablist).getByRole("tab", { name: "Used" });
   fireEvent.keyDown(within(tablist).getByRole("tab", { name: "Remaining" }), {
@@ -133,7 +133,7 @@ test("hero segmented and sort select are keyboard-operable", async () => {
 
 test("aria matrix: tablist/tab, img, status, expanded/current, icon labels", async () => {
   mount();
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
 
   expect(
     screen.getByRole("tablist", { name: "Quota view" }),
@@ -187,7 +187,7 @@ test("aria matrix: dialog + aria-modal on the removal flow", async () => {
       },
     }),
   ]);
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
   fireEvent.click(
     screen.getByRole("button", { name: "Show details for Atlas, First" }),
   );

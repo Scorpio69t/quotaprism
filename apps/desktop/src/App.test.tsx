@@ -44,6 +44,22 @@ afterEach(() => {
   document.documentElement.lang = "en";
 });
 
+/** F10: switch the UI language via settings → general (top-bar select is gone). */
+function switchToZh() {
+  fireEvent.click(
+    within(
+      screen.getByRole("navigation", { name: "Primary navigation" }),
+    ).getByRole("button", { name: "Settings" }),
+  );
+  (screen.getByRole("radio", { name: "Chinese" }) as HTMLInputElement).click();
+  fireEvent.click(
+    within(screen.getByRole("navigation", { name: "主导航" })).getByRole(
+      "button",
+      { name: "总览" },
+    ),
+  );
+}
+
 test("shows unknown quotas separately from zero and displays balance without a percentage", async () => {
   const data: Overview = {
     demo: true,
@@ -211,7 +227,7 @@ test("switches quota view without inventing used values, sorts known limits firs
   vi.mocked(ipc.getOverview).mockResolvedValue(data);
   vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
   render(<App />);
-  await screen.findByText("Working");
+  await screen.findByText("Working", { selector: ".row-id strong" });
 
   // migrated in S3-hero-list: the quota-view control is now the hero's
   // role=tablist segmented control (acceptance 3)
@@ -220,13 +236,15 @@ test("switches quota view without inventing used values, sorts known limits firs
     screen.getByRole("progressbar", { name: "Main Used" }),
   ).toHaveAttribute("aria-valuenow", "32");
   expect(screen.getByText("Low remaining")).toBeInTheDocument();
-  expect(screen.getByText("32 / 100 requests used")).toBeInTheDocument();
-  const workingCard = screen.getByText("Working").closest("article");
+  expect(screen.getByText("32 / 100 requests")).toBeInTheDocument();
+  const workingCard = screen
+    .getByText("Working", { selector: ".row-id strong" })
+    .closest("article");
   if (!workingCard) throw new Error("Working account card not found");
   expect(
     within(workingCard).getByText("Used amount unavailable"),
   ).toBeInTheDocument();
-  expect(screen.getByText("9007199254740993 tokens used")).toBeInTheDocument();
+  expect(screen.getByText("9007199254740993 tokens")).toBeInTheDocument();
   expect(screen.queryByText("55%")).not.toBeInTheDocument();
   expect(screen.getByText("USD 24.50")).toBeInTheDocument();
 
@@ -273,20 +291,50 @@ test("switches language and applies the selected theme", async () => {
   vi.mocked(ipc.getOverview).mockResolvedValue(data);
   vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
   render(<App />);
-  await screen.findByText("示例");
+  await screen.findByText("示例", { selector: ".row-id strong" });
 
-  fireEvent.change(screen.getByRole("combobox", { name: "Language" }), {
-    target: { value: "zh" },
-  });
+  // F10: the top bar no longer carries language/theme selects
+  expect(
+    screen.queryByRole("combobox", { name: "Language" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("combobox", { name: "Theme" }),
+  ).not.toBeInTheDocument();
+
+  // language lives in settings → general (native click toggles the radio)
+  fireEvent.click(
+    within(
+      screen.getByRole("navigation", { name: "Primary navigation" }),
+    ).getByRole("button", { name: "Settings" }),
+  );
+  (screen.getByRole("radio", { name: "Chinese" }) as HTMLInputElement).click();
+  expect(document.documentElement.lang).toBe("zh-CN");
+  // back on the overview the copy is Chinese
+  fireEvent.click(
+    within(screen.getByRole("navigation", { name: "主导航" })).getByRole(
+      "button",
+      { name: "总览" },
+    ),
+  );
   expect(
     screen.getByRole("heading", { name: "更清晰地查看额度。" }),
   ).toBeInTheDocument();
   expect(screen.getByText("把所有限制集中在一处")).toBeInTheDocument();
-  expect(document.documentElement.lang).toBe("zh-CN");
 
-  fireEvent.change(screen.getByRole("combobox", { name: "主题" }), {
-    target: { value: "light" },
-  });
+  // theme lives in settings → appearance
+  fireEvent.click(
+    within(screen.getByRole("navigation", { name: "主导航" })).getByRole(
+      "button",
+      { name: "设置" },
+    ),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "外观" }));
+  (
+    within(screen.getByRole("radiogroup", { name: "主题" })).getByRole(
+      "radio",
+      { name: "浅色" },
+    ) as HTMLInputElement
+  ).click();
   expect(document.documentElement).toHaveAttribute("data-theme", "light");
 });
 
@@ -342,7 +390,9 @@ test("shows stale cached data with its refresh error", async () => {
   vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
   render(<App />);
 
-  expect(await screen.findByText("Example")).toBeInTheDocument();
+  expect(
+    await screen.findByText("Example", { selector: ".row-id strong" }),
+  ).toBeInTheDocument();
   expect(
     screen.getByText(
       /Showing the last successful data.*Connection unavailable/,
@@ -394,12 +444,16 @@ test("keeps the previous snapshot and reports a failed refresh", async () => {
     onRefresh?.();
   });
   render(<App />);
-  expect(await screen.findByText("Example")).toBeInTheDocument();
+  expect(
+    await screen.findByText("Example", { selector: ".row-id strong" }),
+  ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Refresh demo" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Showing previous data",
   );
-  expect(screen.getByText("Example")).toBeInTheDocument();
+  expect(
+    screen.getByText("Example", { selector: ".row-id strong" }),
+  ).toBeInTheDocument();
 });
 
 const mixedOverview: Overview = {
@@ -479,7 +533,9 @@ test("distinguishes official cached data from demo and does not invent a percent
   ]);
   render(<App />);
 
-  const realCard = (await screen.findByText("Personal")).closest("article");
+  const realCard = (
+    await screen.findByText("Personal", { selector: ".row-alias" })
+  ).closest("article");
   if (!realCard) throw new Error("OpenRouter card not found");
   expect(screen.getByText("INCLUDES DEMO")).toBeInTheDocument();
   // migrated in S3-hero-list: source label is evidence-based ("Official API · Exp.");
@@ -491,7 +547,11 @@ test("distinguishes official cached data from demo and does not invent a percent
   expect(
     within(realCard).getAllByText("Official API · Exp.").length,
   ).toBeGreaterThanOrEqual(1);
-  expect(within(realCard).getByText(/^Updated /)).toBeInTheDocument();
+  expect(
+    within(realCard).getByText(/(just now|min ago|hr ago|d ago)/, {
+      selector: ".row-updated",
+    }),
+  ).toBeInTheDocument();
   expect(within(realCard).queryByText("Simulated")).not.toBeInTheDocument();
   expect(
     within(realCard).getByText(/Used: 0\.123456789 credits/),
@@ -502,12 +562,16 @@ test("distinguishes official cached data from demo and does not invent a percent
     screen.getByRole("button", { name: "Refresh accounts" }),
   ).toBeInTheDocument();
 
-  fireEvent.change(screen.getByRole("combobox", { name: "Language" }), {
-    target: { value: "zh" },
-  });
-  expect(within(realCard).getAllByText("总用量")[0]).toBeVisible();
+  switchToZh();
+  // the settings round trip remounts the rows — re-find the card
+  const zhCard = (
+    await screen.findByText("Personal", { selector: ".row-alias" })
+  ).closest("article");
+  if (!zhCard)
+    throw new Error("OpenRouter card not found after language switch");
+  expect(within(zhCard).getAllByText("总用量")[0]).toBeVisible();
   expect(
-    within(realCard).getByText(/已用: 0\.123456789 积分/),
+    within(zhCard).getByText(/已用: 0\.123456789 积分/),
   ).toBeInTheDocument();
 });
 
@@ -540,7 +604,9 @@ test("shows DeepSeek balances by type and currency without inventing a quota", a
   vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
   render(<App />);
 
-  const card = (await screen.findByText("DeepSeek")).closest("article");
+  const card = (
+    await screen.findByText("DeepSeek", { selector: ".row-id strong" })
+  ).closest("article");
   if (!card) throw new Error("DeepSeek card not found");
   expect(within(card).getAllByText("Available balance")).toHaveLength(2);
   expect(within(card).getAllByText("Granted balance")).toHaveLength(2);
@@ -552,13 +618,15 @@ test("shows DeepSeek balances by type and currency without inventing a quota", a
   ).toBeVisible();
   expect(within(card).queryByRole("progressbar")).not.toBeInTheDocument();
 
-  fireEvent.change(screen.getByRole("combobox", { name: "Language" }), {
-    target: { value: "zh" },
-  });
-  expect(within(card).getAllByText("赠送余额")).toHaveLength(2);
-  expect(within(card).getByText("充值余额")).toBeVisible();
-  expect(within(card).getByText("余额不足以调用 API")).toBeVisible();
-  expect(within(card).getByText("USD 未报告")).toBeVisible();
+  switchToZh();
+  const zhCard = (
+    await screen.findByText("DeepSeek", { selector: ".row-id strong" })
+  ).closest("article");
+  if (!zhCard) throw new Error("DeepSeek card not found after language switch");
+  expect(within(zhCard).getAllByText("赠送余额")).toHaveLength(2);
+  expect(within(zhCard).getByText("充值余额")).toBeVisible();
+  expect(within(zhCard).getByText("余额不足以调用 API")).toBeVisible();
+  expect(within(zhCard).getByText("USD 未报告")).toBeVisible();
 });
 
 test("reports an empty DeepSeek balance response without displaying zero", async () => {
@@ -666,7 +734,7 @@ test("clears the key while connecting and loads the newly connected account", as
       }),
   );
   render(<App />);
-  await screen.findByText("Sample");
+  await screen.findByText("Sample", { selector: ".row-alias" });
   fireEvent.click(screen.getByRole("button", { name: "Connect OpenRouter" }));
   expect(screen.getByLabelText("Account alias")).toHaveFocus();
   fireEvent.change(screen.getByLabelText("Account alias"), {
@@ -683,7 +751,9 @@ test("clears the key while connecting and loads the newly connected account", as
   expect(key).toHaveValue("");
   expect(screen.getByRole("button", { name: "Connecting…" })).toBeDisabled();
   finish?.();
-  expect(await screen.findByText("Personal")).toBeInTheDocument();
+  expect(
+    await screen.findByText("Personal", { selector: ".row-alias" }),
+  ).toBeInTheDocument();
   expect(screen.queryByLabelText("API Key")).not.toBeInTheDocument();
   expect(document.body).not.toHaveTextContent("synthetic-openrouter-key");
 });
@@ -696,7 +766,7 @@ test("reports a rejected key without displaying or retaining the key", async () 
     message: "synthetic-openrouter-key",
   });
   render(<App />);
-  await screen.findByText("Personal");
+  await screen.findByText("Personal", { selector: ".row-alias" });
   fireEvent.click(screen.getByRole("button", { name: "Connect OpenRouter" }));
   fireEvent.change(screen.getByLabelText("Account alias"), {
     target: { value: "Another" },
@@ -725,7 +795,7 @@ test("connects DeepSeek using the dedicated command and clears the key", async (
     createdAt: "2026-01-01T00:00:00Z",
   });
   render(<App />);
-  await screen.findByText("Personal");
+  await screen.findByText("Personal", { selector: ".row-alias" });
   fireEvent.click(screen.getByRole("button", { name: "Connect DeepSeek" }));
   expect(screen.getByText(/read your API account balance/)).toBeVisible();
   fireEvent.change(screen.getByLabelText("Account alias"), {
@@ -754,7 +824,7 @@ test("requires confirmation before removing a connected account", async () => {
   vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
   vi.mocked(ipc.removeAccount).mockResolvedValue(true);
   render(<App />);
-  await screen.findByText("Personal");
+  await screen.findByText("Personal", { selector: ".row-alias" });
   fireEvent.click(
     screen.getByRole("button", {
       name: "Show details for OpenRouter, Personal",
@@ -778,7 +848,9 @@ test("requires confirmation before removing a connected account", async () => {
     expect(ipc.removeAccount).toHaveBeenCalledWith("account-1"),
   );
   await waitFor(() =>
-    expect(screen.queryByText("Personal")).not.toBeInTheDocument(),
+    expect(
+      screen.queryByText("Personal", { selector: ".row-alias" }),
+    ).not.toBeInTheDocument(),
   );
 });
 
@@ -787,7 +859,7 @@ test("removal dialog traps Tab and returns focus on Esc or cancel", async () => 
   vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
   vi.mocked(ipc.removeAccount).mockResolvedValue(true);
   render(<App />);
-  await screen.findByText("Personal");
+  await screen.findByText("Personal", { selector: ".row-alias" });
   fireEvent.click(
     screen.getByRole("button", {
       name: "Show details for OpenRouter, Personal",
@@ -834,7 +906,7 @@ test("removal dialog traps Tab and returns focus on Esc or cancel", async () => 
 test("quick actions are keyboard reachable and drive their flows", async () => {
   mockShellOverview();
   render(<App />);
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
   // the quick card lives on the overview and unmounts on navigation — re-query
   const quickButton = (name: string) => {
     const card = screen.getByText("Quick actions").closest("section");
@@ -878,7 +950,7 @@ test("vault copy-diagnostics copies only a redacted summary and toasts", async (
   });
   mockShellOverview();
   render(<App />);
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
   const vault = screen.getByText("Local vault").closest("section");
   if (!vault) throw new Error("vault card not found");
   fireEvent.click(
@@ -929,7 +1001,7 @@ test("assigns vendor mark classes by provider name, not account id suffix", asyn
   vi.mocked(ipc.getOverview).mockResolvedValue(data);
   vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
   render(<App />);
-  await screen.findByText("DeepSeek");
+  await screen.findByText("DeepSeek", { selector: ".row-id strong" });
   const deepseekMark = screen
     .getByRole("button", { name: "Show details for DeepSeek, Personal" })
     .querySelector(".provider-mark");
@@ -1035,7 +1107,7 @@ function mockShellOverview() {
 test("switches shell views from the icon rail and marks the active nav item", async () => {
   mockShellOverview();
   render(<App />);
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
   // the quick-actions card repeats Settings/Tray panel labels — scope to the rail
   const railNav = screen.getByRole("navigation", {
     name: "Primary navigation",
@@ -1071,7 +1143,7 @@ test("switches shell views from the icon rail and marks the active nav item", as
 test("search filters visible accounts without changing sort order", async () => {
   mockShellOverview();
   render(<App />);
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
   fireEvent.change(screen.getByRole("combobox", { name: "Sort accounts" }), {
     target: { value: "lowest" },
   });
@@ -1090,7 +1162,9 @@ test("search filters visible accounts without changing sort order", async () => 
   expect(cards).toHaveLength(2);
   expect(within(cards[0]).getByText("Third")).toBeInTheDocument();
   expect(within(cards[1]).getByText("First")).toBeInTheDocument();
-  expect(screen.queryByText("Second")).not.toBeInTheDocument();
+  expect(
+    screen.queryByText("Second", { selector: ".row-alias" }),
+  ).not.toBeInTheDocument();
   // data is untouched — the account count still reports every account
   expect(
     screen.getByRole("heading", { name: "Accounts 3" }),
@@ -1108,7 +1182,7 @@ test("search filters visible accounts without changing sort order", async () => 
 test("popover closes on Escape and returns focus to its trigger", async () => {
   mockShellOverview();
   render(<App />);
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
   const trigger = screen.getByRole("button", { name: "Search accounts" });
   expect(trigger).toHaveAttribute("aria-expanded", "false");
   fireEvent.click(trigger);
@@ -1133,7 +1207,7 @@ test("notification entry locates the account row without a detail route", async 
   });
   mockShellOverview();
   render(<App />);
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
 
   const bell = screen.getByRole("button", { name: "Notifications" });
   // the lavender dot only appears while a low-quota account exists (Nova at 10%)
@@ -1160,7 +1234,7 @@ test("notification entry locates the account row without a detail route", async 
 test("quick theme toggle applies dark and light immediately", async () => {
   mockShellOverview();
   render(<App />);
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
   expect(document.documentElement).toHaveAttribute("data-theme", "dark");
   fireEvent.click(screen.getByRole("button", { name: "Toggle theme" }));
   expect(document.documentElement).toHaveAttribute("data-theme", "light");
@@ -1188,7 +1262,7 @@ test("hides the notification dot while no account is low", async () => {
   vi.mocked(ipc.getOverview).mockResolvedValue(healthy);
   vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
   render(<App />);
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
   const bell = screen.getByRole("button", { name: "Notifications" });
   expect(bell.querySelector(".notify-dot")).toBeNull();
   fireEvent.click(bell);
@@ -1205,7 +1279,7 @@ test("locate from a non-overview view switches to overview and focuses the row",
   });
   mockShellOverview();
   render(<App />);
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
 
   fireEvent.click(
     within(
@@ -1244,7 +1318,7 @@ test("locate reveals an account hidden by the search filter", async () => {
   });
   mockShellOverview();
   render(<App />);
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
 
   fireEvent.click(screen.getByRole("button", { name: "Search accounts" }));
   fireEvent.change(
@@ -1252,12 +1326,16 @@ test("locate reveals an account hidden by the search filter", async () => {
     { target: { value: "First" } },
   );
   // the low account (Nova / Second) is filtered out — its row is not rendered
-  expect(screen.queryByText("Second")).not.toBeInTheDocument();
+  expect(
+    screen.queryByText("Second", { selector: ".row-alias" }),
+  ).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
   fireEvent.click(screen.getByRole("button", { name: "Locate account" }));
 
-  expect(screen.getByText("Second")).toBeInTheDocument();
+  expect(
+    screen.getByText("Second", { selector: ".row-alias" }),
+  ).toBeInTheDocument();
   expect(
     screen.getByRole("button", { name: "Show details for Nova, Second" }),
   ).toHaveFocus();
@@ -1311,7 +1389,7 @@ test("maps vendor marks through the listAccounts join and falls back to neutral"
   ]);
   vi.mocked(ipc.listProviders).mockResolvedValue([]);
   render(<App />);
-  await screen.findByText("Weird Name");
+  await screen.findByText("Weird Name", { selector: ".row-id strong" });
 
   const joined = screen
     .getByRole("button", { name: "Show details for Weird Name, Joined" })
@@ -1360,7 +1438,7 @@ test("lights round(pct / 100 * 48) dots in the hero chart", async () => {
   });
   vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
   render(<App />);
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
   const column = document.querySelector(".dot-col");
   expect(column).not.toBeNull();
   expect(column?.querySelectorAll(".dot").length).toBe(48);
@@ -1427,28 +1505,34 @@ test("hero segmented control switches with arrow keys and moves the focus window
   });
   vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
   render(<App />);
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
 
   const tablist = screen.getByRole("tablist", { name: "Quota view" });
   const remainingTab = within(tablist).getByRole("tab", { name: "Remaining" });
   const usedTab = within(tablist).getByRole("tab", { name: "Used" });
   expect(remainingTab).toHaveAttribute("aria-selected", "true");
   // remaining view focuses the known minimum (Nova at 12%)
-  expect(screen.getByText("Nova · Second")).toBeInTheDocument();
+  // F16: name text + alias pill (views.js:250)
+  expect(document.querySelector(".hero-account")).toHaveTextContent("Nova");
+  expect(document.querySelector(".hero-account .alias")).toHaveTextContent(
+    "Second",
+  );
 
   fireEvent.keyDown(remainingTab, { key: "ArrowRight" });
   expect(usedTab).toHaveAttribute("aria-selected", "true");
   expect(usedTab).toHaveFocus();
   // used view focuses the known maximum (Atlas at 50%)
-  expect(screen.getByText("Atlas · First")).toBeInTheDocument();
-  expect(screen.queryByText("Nova · Second")).not.toBeInTheDocument();
+  expect(document.querySelector(".hero-account")).toHaveTextContent("Atlas");
+  expect(document.querySelector(".hero-account .alias")).toHaveTextContent(
+    "First",
+  );
 });
 
 test("clear-filter chip empties the query and restores the list", async () => {
   vi.mocked(ipc.getOverview).mockResolvedValue(shellOverview);
   vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
   render(<App />);
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
 
   fireEvent.click(screen.getByRole("button", { name: "Search accounts" }));
   fireEvent.change(
@@ -1485,7 +1569,9 @@ test("classifies a balance-only account with insufficient funds as low", async (
   });
   vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
   render(<App />);
-  const card = (await screen.findByText("DeepSeek")).closest("article");
+  const card = (
+    await screen.findByText("DeepSeek", { selector: ".row-id strong" })
+  ).closest("article");
   if (!card) throw new Error("DeepSeek row not found");
   expect(within(card).getByText("Low")).toBeInTheDocument();
   expect(
@@ -1555,7 +1641,9 @@ test("expanded details reuse the evidence-tiered source label", async () => {
     },
   ]);
   render(<App />);
-  const card = (await screen.findByText("Verified")).closest("article");
+  const card = (
+    await screen.findByText("Verified", { selector: ".row-alias" })
+  ).closest("article");
   if (!card) throw new Error("OpenRouter row not found");
   // row tag shows the verified tier…
   expect(
@@ -1608,7 +1696,7 @@ test.each([
       refreshStatusWith({ code, message: "Credential problem" }),
     );
     render(<App />);
-    await screen.findByText("Atlas");
+    await screen.findByText("Atlas", { selector: ".row-id strong" });
 
     const banner = screen.getByRole("alert");
     expect(banner).toHaveTextContent("Credential problem");
@@ -1633,7 +1721,7 @@ test.each(["timeout", "network_error", "rate_limited", "provider_http_error"])(
       refreshStatusWith({ code, message: "Temporary problem" }),
     );
     render(<App />);
-    await screen.findByText("Atlas");
+    await screen.findByText("Atlas", { selector: ".row-id strong" });
 
     // role=status — but the account status line is one too; scope via the text
     const banner = screen.getByText("Temporary problem").closest(".banner");
@@ -1707,7 +1795,7 @@ test("tray panel rows expand with source details, balances and the low line", as
   });
   vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
   render(<App />);
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
   fireEvent.click(
     within(
       screen.getByRole("navigation", { name: "Primary navigation" }),
@@ -1765,7 +1853,7 @@ test("tray panel rows expand with source details, balances and the low line", as
 test("settings appearance cards and language choice apply immediately", async () => {
   mockShellOverview();
   render(<App />);
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
   fireEvent.click(
     within(
       screen.getByRole("navigation", { name: "Primary navigation" }),
@@ -1858,7 +1946,7 @@ test("tray alert count matches the row status pills including balance-only lows"
   });
   vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
   render(<App />);
-  await screen.findByText("DeepSeek");
+  await screen.findByText("DeepSeek", { selector: ".row-id strong" });
   fireEvent.click(
     within(
       screen.getByRole("navigation", { name: "Primary navigation" }),
@@ -1880,7 +1968,7 @@ test("tray alert count matches the row status pills including balance-only lows"
 test("tray quota-view tabs switch with arrow keys", async () => {
   mockShellOverview();
   render(<App />);
-  await screen.findByText("Atlas");
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
   fireEvent.click(
     within(
       screen.getByRole("navigation", { name: "Primary navigation" }),

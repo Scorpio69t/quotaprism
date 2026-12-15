@@ -1,7 +1,7 @@
 import { Search, SlidersHorizontal, X } from "lucide-react";
 import type { ReactNode } from "react";
 import type { AccountSnapshot } from "../generated/types";
-import { copy, pick, type Language } from "../i18n";
+import { copy, noMatch, pick, type Language } from "../i18n";
 import type { EvidenceStatus, QuotaView, ValueStrings } from "../accountStatus";
 import { AccountRow } from "./AccountRow";
 
@@ -21,9 +21,6 @@ type AccountListProps = {
   strings: ValueStrings & {
     balance: string;
     source: string;
-    rolling: string;
-    fixedPeriod: string;
-    periodUnavailable: string;
     lowRemaining: string;
     nextRecovery: string;
     resets: string;
@@ -41,7 +38,8 @@ type AccountListProps = {
  * Account list (views.js renderDashboard:479-495): 「账户」 heading with count
  * badge, the clear-filter chip while a search query is active (filterChipHtml
  * semantics — clearing restores the full list) and the sort select pill, then
- * the single-layer rows.
+ * the single-layer rows. A query that matches nothing gets the prototype's
+ * no-results line (F18, views.js:471-474) — never a silently empty list.
  */
 export function AccountList({
   accounts,
@@ -111,19 +109,23 @@ export function AccountList({
         </label>
       </div>
       <div className="account-list">
-        {accounts.map(({ account }) => (
-          <AccountRow
-            key={account.accountId}
-            account={account}
-            view={view}
-            language={language}
-            strings={strings}
-            evidence={evidenceFor(account)}
-            markClass={markClassFor(account)}
-            removable={removable}
-            onRemoved={onRemoved}
-          />
-        ))}
+        {accounts.length === 0 && query.trim() !== "" ? (
+          <div className="no-results">{noMatch(query, language)}</div>
+        ) : (
+          accounts.map(({ account }) => (
+            <AccountRow
+              key={account.accountId}
+              account={account}
+              view={view}
+              language={language}
+              strings={strings}
+              evidence={evidenceFor(account)}
+              markClass={markClassFor(account)}
+              removable={removable}
+              onRemoved={onRemoved}
+            />
+          ))
+        )}
       </div>
     </>
   );
