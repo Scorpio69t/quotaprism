@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -12,10 +12,13 @@ import {
 } from "lucide-react";
 import type {
   AccountSnapshot,
+  Balance,
   Overview,
   QuotaWindow,
   RefreshStatus,
 } from "./generated/types";
+import { ConnectProvider } from "./ConnectProvider";
+import type { ConnectProviderId } from "./ConnectProvider";
 import { ipc } from "./ipc";
 
 const panel = new URLSearchParams(window.location.search).has("panel");
@@ -63,9 +66,9 @@ const copy: Record<Language, Copy> = {
     periodUnavailable: "Period unavailable",
     simulatedData: "Simulated data",
     updated: "Updated",
-    emptyTitle: "No accounts in demo",
-    emptyDescription: "Reload the local demo to restore its sample accounts.",
-    reloadDemo: "Reload demo",
+    emptyTitle: "No accounts to show",
+    emptyDescription: "Reload accounts or connect a provider account.",
+    reloadDemo: "Reload accounts",
   },
   zh: {
     remaining: "剩余",
@@ -83,9 +86,9 @@ const copy: Record<Language, Copy> = {
     periodUnavailable: "周期不可用",
     simulatedData: "模拟数据",
     updated: "更新于",
-    emptyTitle: "演示中没有账户",
-    emptyDescription: "重新加载本地演示以恢复示例账户。",
-    reloadDemo: "重新加载演示",
+    emptyTitle: "没有可显示的账户",
+    emptyDescription: "重新加载账户，或连接供应商账户。",
+    reloadDemo: "重新加载账户",
   },
 };
 
@@ -107,6 +110,42 @@ function localTime(value: string, language: Language): string {
   }).format(new Date(value));
 }
 
+function quotaLabel(quota: QuotaWindow, language: Language): string {
+  if (language === "en") return quota.label;
+  const labels: Record<string, string> = {
+    "usage-total": "总用量",
+    "usage-daily": "今日用量（UTC）",
+    "usage-weekly": "本周用量（UTC）",
+    "usage-monthly": "本月用量（UTC）",
+    "free-model-daily": "免费模型等级额度 · 每日（UTC）",
+  };
+  if (quota.windowId === "key-limit") {
+    if (quota.label.endsWith("· daily")) return "密钥积分上限 · 每日";
+    if (quota.label.endsWith("· weekly")) return "密钥积分上限 · 每周";
+    if (quota.label.endsWith("· monthly")) return "密钥积分上限 · 每月";
+    if (quota.label.endsWith("· unlimited")) return "密钥积分上限 · 无限制";
+    return "密钥积分上限";
+  }
+  return labels[quota.windowId] ?? quota.label;
+}
+
+function balanceLabel(
+  balance: Balance,
+  language: Language,
+  fallback: string,
+): string {
+  switch (balance.kind) {
+    case "total":
+      return language === "zh" ? "可用余额" : "Available balance";
+    case "granted":
+      return language === "zh" ? "赠送余额" : "Granted balance";
+    case "topped_up":
+      return language === "zh" ? "充值余额" : "Topped-up balance";
+    case null:
+      return fallback;
+  }
+}
+
 function QuotaRow({
   quota,
   view,
@@ -122,10 +161,17 @@ function QuotaRow({
     view === "remaining" ? quota.remainingPercent : quota.usedPercent;
   const amount = view === "remaining" ? quota.remaining : quota.used;
   const low = quota.remainingPercent !== null && quota.remainingPercent <= 15;
-  const unit =
+  const unitFor = (value: string) =>
     quota.unit === "percent"
       ? "%"
-      : `${quota.unit}${amount === "1" ? "" : "s"}`;
+      : language === "zh"
+        ? { request: "次", token: "Token", credit: "积分" }[quota.unit]
+        : `${quota.unit}${value === "1" ? "" : "s"}`;
+  const formatAmount = (value: string) => {
+    const unit = unitFor(value);
+    return `${value}${unit === "%" ? "%" : ` ${unit}`}`;
+  };
+  const unit = unitFor(amount ?? "");
   const amountLabel =
     amount !== null
       ? language === "zh"
@@ -134,14 +180,14 @@ function QuotaRow({
       : percent === null
         ? view === "used"
           ? t.usedUnavailable
-          : t.remainingUnavailable
+          : `${t.remainingUnavailable}${quota.used !== null ? ` · ${t.used}: ${formatAmount(quota.used)}` : ""}`
         : view === "used"
           ? t.used
           : t.remaining;
   return (
     <div className="quota-row">
       <div className="quota-label">
-        <span>{quota.label}</span>
+        <span>{quotaLabel(quota, language)}</span>
         <strong className={low ? "warning-text" : ""}>
           {percent === null ? "—" : `${Number(percent.toFixed(1))}%`}
         </strong>
@@ -150,7 +196,7 @@ function QuotaRow({
         <div
           className="meter"
           role="progressbar"
-          aria-label={`${quota.label} ${view}`}
+          aria-label={`${quotaLabel(quota, language)} ${view === "used" ? t.used : t.remaining}`}
           aria-valuenow={percent}
           aria-valuemin={0}
           aria-valuemax={100}
@@ -175,6 +221,13 @@ function QuotaRow({
           </span>
         )}
       </div>
+      {quota.windowId === "free-model-daily" && (
+        <p className="quota-hint">
+          {language === "zh"
+            ? "这是等级策略，部分账户或请求可能不受此限制。"
+            : "Tier policy; some accounts or requests may be exempt."}
+        </p>
+      )}
     </div>
   );
 }
@@ -184,14 +237,47 @@ function ProviderCard({
   view,
   language,
   t,
+  onRemoved,
 }: {
   account: AccountSnapshot;
   view: QuotaView;
   language: Language;
   t: Copy;
+  onRemoved: () => Promise<void>;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
   const detailsId = `details-${account.accountId}`;
+  const isDemo = account.snapshot.source === "demo";
+  const remove = async () => {
+    setRemoving(true);
+    setRemoveError(null);
+    try {
+      if (!(await ipc.removeAccount(account.accountId))) {
+        throw new Error("Account was not removed");
+      }
+      await onRemoved();
+    } catch (reason) {
+      const eventError =
+        typeof reason === "object" &&
+        reason !== null &&
+        "code" in reason &&
+        reason.code === "event_error";
+      setRemoveError(
+        eventError
+          ? language === "zh"
+            ? "账户已删除，但窗口未能更新，请重新加载。"
+            : "Account removed, but the window could not update. Reload it."
+          : language === "zh"
+            ? "无法完整删除账户，请检查系统凭据库后重试。"
+            : "Could not fully remove the account. Check your system credential store and retry.",
+      );
+    } finally {
+      setRemoving(false);
+    }
+  };
   return (
     <article className="provider-card">
       <div className="provider-header">
@@ -218,35 +304,73 @@ function ProviderCard({
             aria-hidden="true"
           />
         </button>
-        <span className="source-tag">Demo</span>
+        <span className="source-tag">
+          {isDemo ? "Demo" : language === "zh" ? "实验性" : "Experimental"}
+        </span>
       </div>
-      <div className="quota-list">
-        {account.snapshot.windows.map((quota) => (
-          <QuotaRow
-            key={quota.windowId}
-            quota={quota}
-            view={view}
-            language={language}
-            t={t}
-          />
-        ))}
-      </div>
-      {account.snapshot.balances.map((balance) => (
-        <div className="balance" key={balance.currency}>
-          <span>{t.balance}</span>
-          <strong>
-            {balance.currency} {balance.amount}
-          </strong>
+      {account.snapshot.windows.length > 0 && (
+        <div className="quota-list">
+          {account.snapshot.windows.map((quota) => (
+            <QuotaRow
+              key={quota.windowId}
+              quota={quota}
+              view={view}
+              language={language}
+              t={t}
+            />
+          ))}
         </div>
-      ))}
+      )}
+      {account.snapshot.balances.length > 0 && (
+        <div className="balance-list">
+          {account.snapshot.balances.map((balance) => (
+            <div
+              className="balance"
+              key={`${balance.currency}-${balance.kind ?? "balance"}`}
+            >
+              <span>{balanceLabel(balance, language, t.balance)}</span>
+              <strong>
+                {balance.currency}{" "}
+                {balance.amount ??
+                  (language === "zh" ? "未报告" : "Not reported")}
+              </strong>
+            </div>
+          ))}
+        </div>
+      )}
+      {account.snapshot.balanceSufficient !== null && (
+        <p
+          className={
+            account.snapshot.balanceSufficient
+              ? "balance-state"
+              : "balance-state insufficient"
+          }
+        >
+          {account.snapshot.balanceSufficient
+            ? language === "zh"
+              ? "余额足以调用 API"
+              : "Balance sufficient for API calls"
+            : language === "zh"
+              ? "余额不足以调用 API"
+              : "Balance insufficient for API calls"}
+          {account.snapshot.balances.length === 0 &&
+            (language === "zh" ? " · 未报告余额" : " · No balance reported")}
+        </p>
+      )}
       <div className="provider-details" id={detailsId} hidden={!expanded}>
         <div>
           <span>{t.source}</span>
-          <strong>{t.simulatedDemo}</strong>
+          <strong>
+            {isDemo
+              ? t.simulatedDemo
+              : language === "zh"
+                ? "官方 API · 实验性"
+                : "Official API · experimental"}
+          </strong>
         </div>
         {account.snapshot.windows.map((quota) => (
           <div key={quota.windowId}>
-            <span>{quota.label}</span>
+            <span>{quotaLabel(quota, language)}</span>
             <strong>
               {quota.period.kind === "rolling"
                 ? `${t.rolling} · ${quota.period.seconds}${language === "zh" ? " 秒" : " seconds"}`
@@ -257,9 +381,63 @@ function ProviderCard({
           </div>
         ))}
       </div>
+      {!panel && !isDemo && expanded && (
+        <div className="account-removal">
+          {confirming ? (
+            <div className="removal-confirmation">
+              <span>
+                {language === "zh"
+                  ? "删除此账户及其系统凭据？"
+                  : "Remove this account and its system credential?"}
+              </span>
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setConfirming(false)}
+                  disabled={removing}
+                >
+                  {language === "zh" ? "取消" : "Cancel"}
+                </button>
+                <button
+                  type="button"
+                  className="remove-button"
+                  onClick={() => void remove()}
+                  disabled={removing}
+                >
+                  {removing
+                    ? language === "zh"
+                      ? "正在删除…"
+                      : "Removing…"
+                    : language === "zh"
+                      ? "确认删除"
+                      : "Confirm removal"}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="remove-button"
+              onClick={() => setConfirming(true)}
+            >
+              {language === "zh" ? "删除账户" : "Remove account"}
+            </button>
+          )}
+          {removeError && (
+            <p className="connect-error" role="alert">
+              {removeError}
+            </p>
+          )}
+        </div>
+      )}
       <div className="card-footer">
         <span>
-          <span className="status-dot" /> {t.simulatedData}
+          <span className={isDemo ? "status-dot" : "neutral-dot"} />{" "}
+          {isDemo
+            ? t.simulatedData
+            : language === "zh"
+              ? "已保存 · 官方 API"
+              : "Saved data · official API"}
         </span>
         <span>
           {t.updated} {localTime(account.snapshot.observedAt, language)}
@@ -274,6 +452,11 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [pinned, setPinned] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [showConnect, setShowConnect] = useState<ConnectProviderId | null>(
+    null,
+  );
+  const deepSeekTrigger = useRef<HTMLButtonElement>(null);
+  const openRouterTrigger = useRef<HTMLButtonElement>(null);
   const [quotaView, setQuotaView] = useState<QuotaView>("remaining");
   const [accountSort, setAccountSort] = useState<AccountSort>("default");
   const [language, setLanguage] = useState<Language>("en");
@@ -338,7 +521,12 @@ export function App() {
     Promise.all([
       ipc.getRefreshStatus(),
       ipc.onRefreshStatus((event) => {
-        if (active) setRefreshStatus(event.payload);
+        if (active)
+          setRefreshStatus((current) =>
+            current && current.revision > event.payload.revision
+              ? current
+              : event.payload,
+          );
       }),
       ipc.onAccountsChanged(() => {
         if (active) void load();
@@ -346,7 +534,9 @@ export function App() {
     ])
       .then(([status, statusDispose, accountsDispose]) => {
         if (active) {
-          setRefreshStatus(status);
+          setRefreshStatus((current) =>
+            current && current.revision > status.revision ? current : status,
+          );
           disposeStatus = statusDispose;
           disposeAccounts = accountsDispose;
         } else {
@@ -391,6 +581,22 @@ export function App() {
         ),
       ).length
     : null;
+  const hasDemo =
+    overview?.accounts.some((account) => account.snapshot.source === "demo") ??
+    false;
+  const hasReal =
+    overview?.accounts.some((account) => account.snapshot.source !== "demo") ??
+    false;
+  const hasPercentage =
+    overview?.accounts.some((account) =>
+      account.snapshot.windows.some((item) => item.remainingPercent !== null),
+    ) ?? false;
+  const hasUnknownPercentage =
+    overview?.accounts.some(
+      (account) =>
+        account.snapshot.windows.length === 0 ||
+        account.snapshot.windows.some((item) => item.remainingPercent === null),
+    ) ?? false;
   const accounts = overview?.accounts.map((account, index) => {
     const known = account.snapshot.windows
       .map((quota) => quota.remainingPercent)
@@ -434,8 +640,8 @@ export function App() {
               </strong>
               <span>
                 {language === "zh"
-                  ? "数据始终保留在本机。"
-                  : "Everything stays local."}
+                  ? "数据保存在本机。"
+                  : "Data is stored locally."}
               </span>
             </div>
           </div>
@@ -498,10 +704,18 @@ export function App() {
                 </option>
               </select>
             </label>
-            <span className="demo-pill">
-              <Sparkles size={12} />{" "}
-              {language === "zh" ? "演示模式" : "DEMO MODE"}
-            </span>
+            {hasDemo && (
+              <span className="demo-pill">
+                <Sparkles size={12} />{" "}
+                {hasReal
+                  ? language === "zh"
+                    ? "包含演示"
+                    : "INCLUDES DEMO"
+                  : language === "zh"
+                    ? "演示模式"
+                    : "DEMO MODE"}
+              </span>
+            )}
             {panel && (
               <button
                 className={`icon-button ${pinned ? "selected" : ""}`}
@@ -536,8 +750,25 @@ export function App() {
             )}
             <button
               className="icon-button"
-              title={language === "zh" ? "刷新演示数据" : "Refresh demo"}
-              aria-label={language === "zh" ? "刷新演示数据" : "Refresh demo"}
+              title={
+                hasReal
+                  ? language === "zh"
+                    ? "刷新账户"
+                    : "Refresh accounts"
+                  : language === "zh"
+                    ? "刷新演示数据"
+                    : "Refresh demo"
+              }
+              aria-label={
+                hasReal
+                  ? language === "zh"
+                    ? "刷新账户"
+                    : "Refresh accounts"
+                  : language === "zh"
+                    ? "刷新演示数据"
+                    : "Refresh demo"
+              }
+              disabled={refreshStatus?.inFlight}
               onClick={() => void action(ipc.refresh)}
             >
               <RefreshCw size={16} />
@@ -576,32 +807,45 @@ export function App() {
               </div>
             )}
           </div>
-          <div className="demo-notice">
-            <Sparkles size={16} />
-            <span>
-              {panel ? (
-                <>
-                  <strong>
-                    {language === "zh" ? "演示数据。" : "Demo data."}
-                  </strong>{" "}
-                  {language === "zh"
-                    ? "所有账户和值均为模拟数据。"
-                    : "All accounts and values are simulated."}
-                </>
-              ) : (
-                <>
-                  <strong>
+          {hasDemo && (
+            <div className="demo-notice">
+              <Sparkles size={16} />
+              <span>
+                {hasReal ? (
+                  <>
+                    <strong>
+                      {language === "zh"
+                        ? "包含演示数据。"
+                        : "Includes demo data."}
+                    </strong>{" "}
                     {language === "zh"
-                      ? "你正在查看演示数据。"
-                      : "You're exploring with demo data."}
-                  </strong>{" "}
-                  {language === "zh"
-                    ? "这些账户和值均为模拟数据。"
-                    : "These accounts and values are simulated."}
-                </>
-              )}
-            </span>
-          </div>
+                      ? "Demo 账户为模拟数据；已连接账户来自官方 API。"
+                      : "Demo accounts are simulated; connected accounts use the official API."}
+                  </>
+                ) : panel ? (
+                  <>
+                    <strong>
+                      {language === "zh" ? "演示数据。" : "Demo data."}
+                    </strong>{" "}
+                    {language === "zh"
+                      ? "所有账户和值均为模拟数据。"
+                      : "All accounts and values are simulated."}
+                  </>
+                ) : (
+                  <>
+                    <strong>
+                      {language === "zh"
+                        ? "你正在查看演示数据。"
+                        : "You're exploring with demo data."}
+                    </strong>{" "}
+                    {language === "zh"
+                      ? "这些账户和值均为模拟数据。"
+                      : "These accounts and values are simulated."}
+                  </>
+                )}
+              </span>
+            </div>
+          )}
           {refreshStatus?.stale && refreshStatus.error && (
             <div className="error-notice stale-notice" role="status">
               <CircleHelp size={17} />
@@ -611,6 +855,13 @@ export function App() {
                   : "Showing the last successful data."}{" "}
                 {refreshStatus.error.message}
               </span>
+              <button
+                type="button"
+                disabled={refreshStatus.inFlight}
+                onClick={() => void action(ipc.refresh)}
+              >
+                {language === "zh" ? "重试刷新" : "Retry refresh"}
+              </button>
             </div>
           )}
           <div className="section-heading">
@@ -628,27 +879,77 @@ export function App() {
             <div className="section-status" role="status" aria-live="polite">
               <span
                 className={
-                  lowCount === null
+                  refreshStatus?.inFlight ||
+                  lowCount === null ||
+                  !hasPercentage ||
+                  (lowCount === 0 && hasUnknownPercentage)
                     ? "neutral-dot"
                     : lowCount > 0
                       ? "warning-dot"
                       : "status-dot"
                 }
               />{" "}
-              {lowCount === null
+              {refreshStatus?.inFlight
                 ? language === "zh"
-                  ? "等待数据"
-                  : "Awaiting data"
-                : lowCount > 0
+                  ? "正在刷新账户…"
+                  : "Refreshing accounts…"
+                : lowCount === null
                   ? language === "zh"
-                    ? `${lowCount} 项需要关注`
-                    : `${lowCount} needs attention`
-                  : language === "zh"
-                    ? "未报告低额度"
-                    : "No low limits reported"}
+                    ? "等待数据"
+                    : "Awaiting data"
+                  : !hasPercentage
+                    ? language === "zh"
+                      ? "未报告百分比"
+                      : "No percentage reported"
+                    : lowCount > 0
+                      ? language === "zh"
+                        ? `${lowCount} 项需要关注`
+                        : `${lowCount} needs attention`
+                      : hasUnknownPercentage
+                        ? language === "zh"
+                          ? "部分百分比不可用"
+                          : "Some percentages unavailable"
+                        : language === "zh"
+                          ? "未报告低额度"
+                          : "No low limits reported"}
             </div>
           </div>
-          {error && (
+          {!panel &&
+            (showConnect ? (
+              <ConnectProvider
+                provider={showConnect}
+                language={language}
+                onClose={() => {
+                  const trigger =
+                    showConnect === "deepseek"
+                      ? deepSeekTrigger
+                      : openRouterTrigger;
+                  setShowConnect(null);
+                  requestAnimationFrame(() => trigger.current?.focus());
+                }}
+                onConnected={load}
+              />
+            ) : (
+              <div className="connect-triggers">
+                <button
+                  ref={deepSeekTrigger}
+                  type="button"
+                  className="connect-trigger"
+                  onClick={() => setShowConnect("deepseek")}
+                >
+                  {language === "zh" ? "连接 DeepSeek" : "Connect DeepSeek"}
+                </button>
+                <button
+                  ref={openRouterTrigger}
+                  type="button"
+                  className="connect-trigger"
+                  onClick={() => setShowConnect("openrouter")}
+                >
+                  {language === "zh" ? "连接 OpenRouter" : "Connect OpenRouter"}
+                </button>
+              </div>
+            ))}
+          {error && error !== refreshStatus?.error?.message && (
             <div className="error-notice" role="alert">
               <CircleHelp size={17} />
               <span>
@@ -658,20 +959,22 @@ export function App() {
                     : "Showing previous data. "
                   : ""}
                 {language === "zh"
-                  ? "无法加载演示数据："
-                  : "Could not load demo: "}
+                  ? "无法更新账户："
+                  : "Could not update accounts: "}
                 {error}
               </span>
-              <button onClick={() => void load()}>
+              <button
+                onClick={() =>
+                  void (refreshStatus?.stale ? action(ipc.refresh) : load())
+                }
+              >
                 {language === "zh" ? "重试" : "Try again"}
               </button>
             </div>
           )}
           {loading && !overview && (
             <p className="loading" role="status">
-              {language === "zh"
-                ? "正在加载演示账户…"
-                : "Loading demo accounts…"}
+              {language === "zh" ? "正在加载账户…" : "Loading accounts…"}
             </p>
           )}
           {overview && overview.accounts.length === 0 && !loading && !error && (
@@ -750,6 +1053,7 @@ export function App() {
                   view={quotaView}
                   language={language}
                   t={t}
+                  onRemoved={load}
                 />
               ))}
             </div>
@@ -757,9 +1061,13 @@ export function App() {
           {!panel && (
             <div className="footnote">
               <ShieldCheck size={15} />{" "}
-              {language === "zh"
-                ? "此演示无需凭据或网络连接。"
-                : "No credentials or network connection needed for this demo."}{" "}
+              {hasReal
+                ? language === "zh"
+                  ? "已连接账户仅向官方 API 请求数据。"
+                  : "Connected accounts request data from the official API only."
+                : language === "zh"
+                  ? "此演示无需凭据或网络连接。"
+                  : "No credentials or network connection needed for this demo."}{" "}
               <span>
                 {language === "zh"
                   ? "为安心使用而设计。"
@@ -772,7 +1080,13 @@ export function App() {
           <footer className="panel-footer">
             <span>
               <span className="status-dot" />{" "}
-              {language === "zh" ? "离线演示" : "Offline demo"}
+              {hasReal
+                ? language === "zh"
+                  ? "已保存的账户"
+                  : "Saved accounts"
+                : language === "zh"
+                  ? "离线演示"
+                  : "Offline demo"}
             </span>
             <button
               className="open-button"

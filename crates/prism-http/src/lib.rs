@@ -4,6 +4,8 @@ use reqwest::{
     redirect, StatusCode, Url,
 };
 use std::collections::{HashMap, HashSet};
+use std::fmt;
+use std::io::{self, Read};
 use std::time::Duration;
 
 const DEFAULT_MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
@@ -69,7 +71,7 @@ impl HttpPolicy {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct HttpRequest {
     pub url: String,
     pub headers: HashMap<String, String>,
@@ -89,11 +91,35 @@ impl HttpRequest {
     }
 }
 
-#[derive(Clone, Debug)]
+impl fmt::Debug for HttpRequest {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("HttpRequest")
+            .field("url", &"[REDACTED]")
+            .field("header_count", &self.headers.len())
+            .finish()
+    }
+}
+
+#[derive(Clone)]
 pub struct HttpResponse {
     pub status: u16,
     pub body: Vec<u8>,
     pub content_type: Option<String>,
+}
+
+impl fmt::Debug for HttpResponse {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("HttpResponse")
+            .field("status", &self.status)
+            .field("body_bytes", &self.body.len())
+            .finish()
+    }
+}
+
+pub trait HttpTransport: Send + Sync {
+    fn execute(&self, request: HttpRequest) -> Result<HttpResponse, HttpError>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -140,13 +166,29 @@ impl SafeHttpClient {
         Ok(Self { client, policy })
     }
 
-    pub fn execute(&self, request: HttpRequest) -> Result<HttpResponse, HttpError> {
+    pub fn diagnostic(&self, trace_id: impl Into<String>) -> Diagnostic {
+        Diagnostic {
+            code: "http_config".into(),
+            message: "HTTP client is configured for HTTPS-only fixed hosts".into(),
+            trace_id: trace_id.into(),
+            response_headers: HashMap::new(),
+        }
+    }
+
+    pub fn sanitize_headers(&self, headers: &HeaderMap) -> HashMap<String, String> {
+        sanitize_headers(headers)
+    }
+}
+
+impl HttpTransport for SafeHttpClient {
+    fn execute(&self, request: HttpRequest) -> Result<HttpResponse, HttpError> {
         let url = validate_url(&request.url, &self.policy)?;
         let mut headers = HeaderMap::new();
         for (name, value) in request.headers {
             let name =
                 HeaderName::from_bytes(name.as_bytes()).map_err(|_| HttpError::InvalidUrl)?;
-            let value = HeaderValue::from_str(&value).map_err(|_| HttpError::InvalidUrl)?;
+            let mut value = HeaderValue::from_str(&value).map_err(|_| HttpError::InvalidUrl)?;
+            value.set_sensitive(is_sensitive_header(name.as_str()));
             headers.insert(name, value);
         }
         let response = self
@@ -159,19 +201,6 @@ impl SafeHttpClient {
             return Err(HttpError::Redirect);
         }
         read_limited_response(response, self.policy.max_body_bytes())
-    }
-
-    pub fn diagnostic(&self, trace_id: impl Into<String>) -> Diagnostic {
-        Diagnostic {
-            code: "http_config".into(),
-            message: "HTTP client is configured for HTTPS-only fixed hosts".into(),
-            trace_id: trace_id.into(),
-            response_headers: HashMap::new(),
-        }
-    }
-
-    pub fn sanitize_headers(&self, headers: &HeaderMap) -> HashMap<String, String> {
-        sanitize_headers(headers)
     }
 }
 
@@ -224,22 +253,32 @@ fn read_limited_response(response: Response, limit: usize) -> Result<HttpRespons
         .and_then(|value| value.to_str().ok())
         .map(str::to_string);
     let status = response.status().as_u16();
-    let bytes = response.bytes().map_err(classify_transport_error)?;
-    read_limited_body(&bytes, status, content_type, limit)
+    read_limited_body(response, status, content_type, limit)
 }
 
 fn read_limited_body(
-    bytes: &[u8],
+    reader: impl Read,
     status: u16,
     content_type: Option<String>,
     limit: usize,
 ) -> Result<HttpResponse, HttpError> {
-    if bytes.len() > limit {
+    let mut body = Vec::new();
+    reader
+        .take(limit.saturating_add(1) as u64)
+        .read_to_end(&mut body)
+        .map_err(|error| {
+            if error.kind() == io::ErrorKind::TimedOut {
+                HttpError::Timeout
+            } else {
+                HttpError::Transport
+            }
+        })?;
+    if body.len() > limit {
         return Err(HttpError::BodyLimitExceeded);
     }
     Ok(HttpResponse {
         status,
-        body: bytes.to_vec(),
+        body,
         content_type,
     })
 }
@@ -306,13 +345,19 @@ mod tests {
     #[test]
     fn body_limit_rejects_oversized_response() {
         let result = read_limited_body(
-            b"oversized",
+            &b"oversized"[..],
             200,
             Some("application/octet-stream".into()),
             4,
         );
         assert!(matches!(result, Err(HttpError::BodyLimitExceeded)));
-        assert!(read_limited_body(b"ok", 200, Some("text/plain".into()), 4,).is_ok());
+        assert!(read_limited_body(&b"ok"[..], 200, Some("text/plain".into()), 4,).is_ok());
+        let mut reader = &b"oversized"[..];
+        assert!(matches!(
+            read_limited_body(&mut reader, 200, None, 4),
+            Err(HttpError::BodyLimitExceeded)
+        ));
+        assert_eq!(reader, b"ized");
     }
 
     #[test]
@@ -355,8 +400,15 @@ mod tests {
             request.headers.get("Authorization").unwrap(),
             "Bearer top-secret"
         );
+        assert!(!format!("{request:?}").contains("top-secret"));
         let diagnostic = client.diagnostic("trace-1");
         assert_eq!(diagnostic.trace_id, "trace-1");
+        let response = HttpResponse {
+            status: 200,
+            body: b"top-secret".to_vec(),
+            content_type: None,
+        };
+        assert!(!format!("{response:?}").contains("top-secret"));
     }
 
     #[test]

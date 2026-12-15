@@ -17,6 +17,6 @@ M1 在接入真实 Provider 前，需要固定 HTTPS、超时、redirect、响�
 
 ## 后果与限制
 
-- 当前切片提供可配置安全策略和测试；没有真实 HTTPS mock/TLS 握手测试、redirect 端到端服务器或 Provider endpoint fixture。
-- body limit 在完整响应读取后检查，不是流式边界；后续异步 HTTP 版应在流读取过程中提前终止并释放连接。
+- 当前层提供可配置安全策略和测试；尚无真实 HTTPS mock/TLS 握手测试或 redirect 端到端服务器。DeepSeek 和 OpenRouter 已有合成响应测试；DeepSeek 的 Windows 真实授权连接和刷新已通过，OpenRouter 真实授权待验证。
+- 响应体按块读取并在超过配置上限时提前终止；DeepSeek 和 OpenRouter 上限均为 512 KiB。当前仍为同步 HTTP，由桌面阻塞线程调用。
 - 真实 redirect、证书替换、代理、mTLS、DNS pinning 和证书固定仍待目标场景评估，不得把本地策略测试伪装成生产网络验证。

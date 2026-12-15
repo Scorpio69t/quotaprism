@@ -8,7 +8,7 @@ use prism_core::{
 use prism_security::KeyringSecretStore;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    Arc, Mutex,
+    Arc,
 };
 use tauri::{
     menu::{Menu, MenuItem},
@@ -20,7 +20,7 @@ struct PanelState {
     pinned: AtomicBool,
 }
 
-struct AccountAppState(Mutex<AccountService>);
+struct AccountAppState(Arc<AccountService>);
 
 fn public_error(error: impl std::fmt::Display) -> PublicError {
     PublicError {
@@ -30,70 +30,46 @@ fn public_error(error: impl std::fmt::Display) -> PublicError {
 }
 
 #[tauri::command]
-fn get_overview(state: State<'_, AccountAppState>) -> Result<Overview, PublicError> {
-    state
-        .0
-        .lock()
-        .map_err(public_error)
-        .and_then(|service| service.get_overview())
+async fn get_overview(state: State<'_, AccountAppState>) -> Result<Overview, PublicError> {
+    let service = state.0.clone();
+    tauri::async_runtime::spawn_blocking(move || service.get_overview())
+        .await
+        .map_err(|_| worker_error())?
 }
 
 #[tauri::command]
 fn get_refresh_status(state: State<'_, AccountAppState>) -> Result<RefreshStatus, PublicError> {
-    state
-        .0
-        .lock()
-        .map(|service| service.refresh_status())
-        .map_err(public_error)
+    Ok(state.0.refresh_status())
 }
 
 #[tauri::command]
-fn refresh(app: tauri::AppHandle) -> Result<(), PublicError> {
-    let result = app
-        .state::<AccountAppState>()
-        .0
-        .lock()
-        .map_err(public_error)?
-        .refresh_demo();
-    let status = app
-        .state::<AccountAppState>()
-        .0
-        .lock()
-        .map(|service| service.refresh_status())
-        .unwrap_or_else(|_| RefreshStatus {
-            in_flight: false,
-            last_attempt_at: None,
-            last_success_at: None,
-            retry_after: None,
-            error: Some(PublicError {
-                code: "service_lock_error".into(),
-                message: "Account service became unavailable".into(),
-            }),
-            stale: false,
-            revision: 0,
-        });
-    app.emit("refresh://state", status.clone())
+async fn refresh(app: tauri::AppHandle) -> Result<(), PublicError> {
+    let service = app.state::<AccountAppState>().0.clone();
+    let worker = service.clone();
+    let notifier = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        worker.refresh_accounts_with_status(|status| {
+            notifier
+                .emit("refresh://state", status)
+                .map_err(public_error)
+        })
+    })
+    .await
+    .map_err(|_| worker_error())?;
+    app.emit("refresh://state", service.refresh_status())
         .map_err(public_error)?;
-    app.emit("demo://refresh", ()).map_err(public_error)?;
+    app.emit("quota://updated", ()).map_err(public_error)?;
     result.map(|_| ())
 }
 
 #[tauri::command]
 fn list_providers(state: State<'_, AccountAppState>) -> Result<Vec<ProviderSummary>, PublicError> {
-    state
-        .0
-        .lock()
-        .map(|service| service.list_providers())
-        .map_err(public_error)
+    Ok(state.0.list_providers())
 }
 
 #[tauri::command]
 fn list_accounts(state: State<'_, AccountAppState>) -> Result<Vec<AccountSummary>, PublicError> {
-    state
-        .0
-        .lock()
-        .map_err(public_error)
-        .and_then(|service| service.list_accounts())
+    state.0.list_accounts()
 }
 
 #[tauri::command]
@@ -102,13 +78,53 @@ fn add_account(
     state: State<'_, AccountAppState>,
     input: AddAccountInput,
 ) -> Result<AccountSummary, PublicError> {
-    let result = state
-        .0
-        .lock()
-        .map_err(public_error)
-        .and_then(|service| service.add_account(input));
+    let result = state.0.add_account(input);
     if result.is_ok() {
         app.emit("accounts://changed", ()).map_err(public_error)?;
+    }
+    result
+}
+
+#[tauri::command]
+async fn connect_openrouter(
+    app: tauri::AppHandle,
+    state: State<'_, AccountAppState>,
+    alias: String,
+    api_key: String,
+) -> Result<AccountSummary, PublicError> {
+    connect_credentialed(app, state.0.clone(), "openrouter", alias, api_key).await
+}
+
+#[tauri::command]
+async fn connect_deepseek(
+    app: tauri::AppHandle,
+    state: State<'_, AccountAppState>,
+    alias: String,
+    api_key: String,
+) -> Result<AccountSummary, PublicError> {
+    connect_credentialed(app, state.0.clone(), "deepseek", alias, api_key).await
+}
+
+async fn connect_credentialed(
+    app: tauri::AppHandle,
+    service: Arc<AccountService>,
+    provider_id: &'static str,
+    alias: String,
+    api_key: String,
+) -> Result<AccountSummary, PublicError> {
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        service.connect_credentialed(provider_id, alias, api_key)
+    })
+    .await
+    .map_err(|_| worker_error())?;
+    if result.is_ok() {
+        app.emit("accounts://changed", ())
+            .map_err(|_| PublicError {
+                code: "event_error".into(),
+                message:
+                    "Account was connected, but views could not be notified; reload the window"
+                        .into(),
+            })?;
     }
     result
 }
@@ -120,11 +136,7 @@ fn update_account(
     account_id: String,
     input: UpdateAccountInput,
 ) -> Result<AccountSummary, PublicError> {
-    let result = state
-        .0
-        .lock()
-        .map_err(public_error)
-        .and_then(|service| service.update_account(&account_id, input));
+    let result = state.0.update_account(&account_id, input);
     if result.is_ok() {
         app.emit("accounts://changed", ()).map_err(public_error)?;
     }
@@ -132,20 +144,31 @@ fn update_account(
 }
 
 #[tauri::command]
-fn remove_account(
+async fn remove_account(
     app: tauri::AppHandle,
     state: State<'_, AccountAppState>,
     account_id: String,
 ) -> Result<bool, PublicError> {
-    let result = state
-        .0
-        .lock()
-        .map_err(public_error)
-        .and_then(|service| service.remove_account(&account_id));
+    let service = state.0.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || service.remove_account(&account_id))
+        .await
+        .map_err(|_| worker_error())?;
     if result.is_ok() {
-        app.emit("accounts://changed", ()).map_err(public_error)?;
+        app.emit("accounts://changed", ())
+            .map_err(|_| PublicError {
+                code: "event_error".into(),
+                message: "Account was removed, but views could not be notified; reload the window"
+                    .into(),
+            })?;
     }
     result
+}
+
+fn worker_error() -> PublicError {
+    PublicError {
+        code: "worker_error".into(),
+        message: "The background operation could not complete".into(),
+    }
 }
 
 #[tauri::command]
@@ -262,6 +285,8 @@ fn main() {
             list_providers,
             list_accounts,
             add_account,
+            connect_openrouter,
+            connect_deepseek,
             update_account,
             remove_account,
             set_panel_pinned,
@@ -296,10 +321,10 @@ fn main() {
                 Arc::new(KeyringSecretStore::new("QuotaPrism").map_err(|error| error.to_string())?);
             let service =
                 AccountService::open(&database, secrets).map_err(|error| error.to_string())?;
-            app.manage(AccountAppState(Mutex::new(service)));
+            app.manage(AccountAppState(Arc::new(service)));
             let open = MenuItem::with_id(app, "open", "Open dashboard", true, None::<&str>)?;
             let refresh_item =
-                MenuItem::with_id(app, "refresh", "Refresh demo", true, None::<&str>)?;
+                MenuItem::with_id(app, "refresh", "Refresh accounts", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &refresh_item, &quit])?;
             let icon = app
@@ -308,12 +333,17 @@ fn main() {
                 .ok_or("Missing application icon")?;
             TrayIconBuilder::new()
                 .icon(icon)
-                .tooltip("QuotaPrism · Demo")
+                .tooltip("QuotaPrism")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "open" => log_result(show_dashboard(app.clone())),
-                    "refresh" => log_result(refresh(app.clone())),
+                    "refresh" => {
+                        let app = app.clone();
+                        tauri::async_runtime::spawn(async move {
+                            log_result(refresh(app).await);
+                        });
+                    }
                     "quit" => app.exit(0),
                     _ => {}
                 })

@@ -1,6 +1,6 @@
 # 开发实施清单（供 Coding Agent 执行）
 
-状态：M0 离线 Demo 垂直切片已实现，Windows 基础交互已实测；macOS 与完整 M0 仍待验收。每项以验收为完成标准；不以创建文件数衡量。先完成 M0 垂直切片，再接真实接口。遇到证据缺失的 Provider 标记 blocked，转其他候选。
+状态：M0 离线 Demo 垂直切片已实现，Windows 基础交互已实测；M2 DeepSeek 余额和 OpenRouter 只读接入为 Experimental，DeepSeek 已完成有限 Windows 真实授权验证，OpenRouter 真实授权待验；macOS 与完整 M0/M1/M2 仍待验收。每项以验收为完成标准；不以创建文件数衡量。遇到证据缺失的 Provider 标记 blocked，转其他候选。
 
 ## M0：工程基座与 Demo 垂直切片
 | ID | 工作 | 依赖 | 验收 |
@@ -19,7 +19,7 @@ M0 门槛：可运行的 Demo + 测试 + 文档真实构建命令。不要直接
 - `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace` 通过（Rust 4 个测试）；`pnpm format:check`、`pnpm lint`、`pnpm typecheck`、`pnpm test` 通过（UI 3 个测试）；`pnpm build` 通过。
 - Windows UI Automation 实测托盘图标、打开面板、Esc、固定/失焦、打开主窗口、主窗口关闭后进程驻留、第二实例唤醒主窗口、托盘菜单退出。已检查生产窗口截图；未进行离线网络断连抓包。
 - 未在 macOS 编译或运行；未完成多显示器、各方向任务栏、DPI 矩阵、屏幕阅读器、安装/卸载及性能测量。定位单测不替代 OS 实测。QP-003 跨平台验收仍未完成。
-- QP-004 尚未完成：目前为英文界面并跟随系统明暗主题，缺少中英文切换、手动主题、完整状态与无障碍矩阵；QP-005 CI 尚未实现。没有真实 Provider、账户、凭据、缓存或通知。
+- 当时 QP-004 尚未完成：界面只有英文和系统主题；QP-005 CI 及真实 Provider、账户、凭据、缓存、通知均未实现。后续进展见以下各切片。
 
 ### QP-004 后续切片（进行中）
 
@@ -60,7 +60,7 @@ M1 门槛：Mock provider 与本地 fixture 能完成全部主要流程；失败
 - 新增独立 `prism-http` crate：HTTPS-only、固定 host allowlist、禁用自动 redirect、超时、响应体上限和脱敏诊断。
 - 不接受 HTTP、用户名/密码 URL 或未注册 host；敏感请求头可用于授权，但不能出现在诊断或脱敏 header 输出中。
 - 单元测试覆盖 URL policy、redirect 状态、body limit、TLS 要求、timeout 默认值、敏感 header 脱敏和诊断 trace。
-- 当前没有真实 Provider 请求、真实 TLS 证书握手、端到端 redirect server、代理或任意官方接口 fixture。
+- 本次历史切片未执行真实 Provider 请求、真实 TLS 握手或端到端 redirect server；后续 OpenRouter 合成测试和流式读取变更见下文。
 
 ### QP-010 SQLite 存储切片（2026-11-27）
 
@@ -72,7 +72,7 @@ M1 门槛：Mock provider 与本地 fixture 能完成全部主要流程；失败
 
 - 新增独立 `prism-security` crate：受格式校验的 `SecretRef`、脱敏 `SecretValue`、`SecretStore` trait、内存 mock 和 `keyring` OS 后端。
 - 移除真实凭据的持久化风险：SQLite 不保存 secret，DTO 和日志不得携带原始值；mock 测试覆盖添加、更新、读取、删除、缺失及 Debug 脱敏。
-- 当前未执行真实 OS Keychain/Credential Manager 写入 smoke test；不得把 mock 成功当作目标 OS 验证。
+- 本次历史切片未执行真实 OS 凭据库写入；后续 Windows 合成值 smoke 见下文，macOS 仍待验证。
 
 ### QP-012 账户应用与 typed IPC 切片（2026-11-27）
 
@@ -105,6 +105,7 @@ M1 门槛：Mock provider 与本地 fixture 能完成全部主要流程；失败
 | QP-025 | Claude Code | 015 | 官方允许的访问方式，未知则 blocked |
 | QP-026 | 账户设置、托盘定位、刷新通知完善 | 014 | MVP F01–F12 全部验收 |
 | QP-027 | 发布安全检查、打包、安装/卸载、README 截图 | 026 | 至少 3 家 verified；两 OS 测试证据；产物校验；签名状态透明 |
+| QP-028 | OpenRouter 只读账户适配 | 011,012,014,015 | 官方字段证据、合成测试、授权 smoke、连接/刷新/删除与双平台凭据验收 |
 
 顺序可在有证据情况下调整，真实账号 smoke 由用户本地授权执行。不得把社区接口推测当作通过。若未达到 3 个真实 Provider，只称 Demo/开发预览，不标记完整 MVP。
 
@@ -132,8 +133,7 @@ M1 门槛：Mock provider 与本地 fixture 能完成全部主要流程；失败
 
 ### DeepSeek evidence 切片（2026-11-30）
 
-- 新增 DeepSeek balance evidence 和脱敏 fixture：保留 is_balance_enough、is_granted、currency、total/granted/topped_up 余额。
-- 不推断配额窗口、used/remaining 或百分比；真实 `/user/balance` 返回结构仍需授权 smoke。
+- 当时新增余额 fixture，但其中 `is_balance_enough`、`is_granted` 未经官方响应验证；后续核对官方文档并修正为 `is_available`。不推断配额窗口或百分比；后续真实账户验证见 QP-023。
 
 ### Codex evidence 切片（2026-12-01）
 
@@ -143,7 +143,7 @@ M1 门槛：Mock provider 与本地 fixture 能完成全部主要流程；失败
 ### OpenRouter evidence 切片（2026-12-01）
 
 - 新增 OpenRouter evidence：官方 limits 文档确认 key limit、remaining、budgets、usage 和 reset 字段。
-- 不保存 API Key、不发起真实请求、不推断剩余百分比；授权 `/api/v1/key` live smoke 和响应 schema 待验证。
+- 当时未保存 API Key 或发起真实请求；后续接入见下文，授权 `/api/v1/key` live smoke 仍待验证。
 
 ### Kimi Code authorized smoke（2026-12-01）
 
@@ -166,6 +166,25 @@ M1 门槛：Mock provider 与本地 fixture 能完成全部主要流程；失败
 - 新增 `pnpm smoke:openrouter`，仅读取进程环境变量 `OPENROUTER_API_KEY`，只请求 `GET https://openrouter.ai/api/v1/key`。
 - 脚本禁止 redirect、限制响应解析为脱敏结构，不打印 Key、不保存响应 body、不发起生成请求。
 - 缺失 Key、HTTP 错误、非 JSON 和意外 schema 均返回结构化失败状态；无真实账户不标记 verified。
+
+### QP-028 OpenRouter 实验性垂直切片（进行中）
+
+- 新增只读 `GET /api/v1/key` 适配器及主窗口连接、手动刷新和确认移除；密钥验证后写入原生凭据库，SQLite 仅保存引用和规范化快照。连接、刷新、移除和总览读取在 Tauri 阻塞工作线程执行。
+- API Key 积分上限与账户余额分离；累计用量不冒充周期已用量，不推断百分比。显式无限额与字段缺失分开；免费模型次数标注等级策略及可能的豁免。未展示预算或 BYOK。
+- HTTPS 仅允许固定 OpenRouter host，拒绝 redirect，15 秒超时，响应流超过 512 KiB 时中止；错误和诊断不记录授权头或响应体。详见 [ADR-0019](adr/0019-m2-openrouter-read-only.md)。
+- Windows Credential Manager 使用一次性合成值完成写入、重开、更新、删除 smoke；真实 Key、macOS Keychain、真实网络授权及原生 UI 全流程仍待验证。新增忽略的生产适配器授权测试，运行方式见 [README](../README.zh-CN.md#实验性连接-openrouter)。
+- 浏览器模拟 IPC 已检查中英文、深浅主题及 400 × 580 面板；这不替代原生 WebView、托盘和 DPI 验收。刷新目前串行且进程级 singleflight；失败保留旧快照，但仅提供总览级 stale，未接调度、退避、Retry-After 或逐账户状态。跨凭据库/SQLite 删除不原子，失败恢复仍需完善。
+- Windows 复验：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace` 通过（53 项通过，授权网络与原生凭据 smoke 共 2 项默认忽略）；单独运行原生凭据 smoke 为 1 项通过。`pnpm format:check`、`pnpm lint`、`pnpm typecheck`、`pnpm test`（13 项 UI、3 项脚本测试）和 `pnpm tauri build --no-bundle` 通过。
+- Windows 原生开发版以独立应用标识及临时数据目录启动，UI Automation 确认三个 Demo 账户、连接表单打开/取消和 Demo 手动刷新；未提交任何真实密钥，临时数据已清理。正式版构建成功但本次未单独启动；真实账户连接、刷新、删除与托盘交互仍需在目标 OS 验收。
+
+### QP-023 DeepSeek 余额实验性切片（进行中）
+
+- 新增官方 `GET https://api.deepseek.com/user/balance` 适配器，复用受限 HTTP、系统凭据库、账户服务、SQLite 和手动刷新。仪表盘可主动连接 DeepSeek；不调用模型。
+- 官方 `is_available` 用于余额是否足以 API 调用的提示；多币种的可用、赠送、充值金额独立显示，缺失为未报告，零不视为未知，不产生配额百分比。扩展 DTO 的余额分类、可空金额和独立余额读取能力；旧快照缺失新字段时可继续读取。
+- Windows：`cargo test --workspace` 为 59 passed、3 ignored（两项真实授权和一项原生凭据写入）；`cargo clippy --workspace --all-targets -- -D warnings`、前端格式/lint/typecheck、16 项 UI 测试及 3 项 smoke 脚本测试通过。`pnpm tauri build --no-bundle` 构建成功；隔离应用数据目录下启动发布程序，原生连接表单打开及取消通过，未输入密钥。
+- 浏览器使用合成账户检查英文主窗口及中文 400 × 580 面板，并验证浅/深主题覆盖系统主题时余额文字可读、无水平溢出；这不是真实授权验证。
+- 2026-12-01：用户在 Windows 发布程序中授权连接，截图显示官方余额类别与可用状态；随后重新启动程序并手动触发只读刷新，确认已保存账户重新加载且官方来源快照时间更新。验证脚本只查询账户数量与快照时间，验证记录不包含 Key、账户名称、金额或原始响应。
+- 独立的忽略式 CLI smoke 未运行；为保留用户账户未进行真实删除，macOS、自动调度及跨存储失败恢复仍待验证或实现。适配器保持 Experimental，详细边界见 [ADR-0020](adr/0020-m2-deepseek-read-only.md)。
 
 ## M3：v0.2 历史与订阅
 QP-030 历史保留策略和聚合（不跨单位、不重复共享池）；QP-031 历史视图和周期利用率；QP-032 续费与手动价格；QP-033 预测（最少样本、异常重置处理、不确定性）；QP-034 脱敏导出；QP-035 只读 CLI（权限明确，不输出 secret）。每项先写数据契约与测试。v0.2 不依赖网关。
