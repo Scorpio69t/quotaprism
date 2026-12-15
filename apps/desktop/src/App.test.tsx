@@ -730,3 +730,51 @@ test("requires confirmation before removing a connected account", async () => {
     expect(screen.queryByText("Personal")).not.toBeInTheDocument(),
   );
 });
+
+test("assigns vendor mark classes by provider name, not account id suffix", async () => {
+  const uuidSuffix = "a"; // real ids are account-{uuid}; suffix is hex and meaningless
+  const data: Overview = {
+    demo: false,
+    accounts: [
+      {
+        accountId: `account-a1b2c3d4-e5f6-7890-abcd-ef012345678${uuidSuffix}`,
+        providerName: "DeepSeek",
+        alias: "Personal",
+        snapshot: {
+          observedAt: "2026-01-01T00:00:00Z",
+          source: "official_api",
+          balanceSufficient: null,
+          balances: [],
+          windows: [],
+        },
+      },
+      {
+        accountId: "account-00000000-0000-4000-8000-000000000000",
+        providerName: "Unknown Vendor",
+        alias: "Other",
+        snapshot: {
+          observedAt: "2026-01-01T00:00:00Z",
+          source: "demo",
+          balanceSufficient: null,
+          balances: [],
+          windows: [],
+        },
+      },
+    ],
+  };
+  vi.mocked(ipc.getOverview).mockResolvedValue(data);
+  vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
+  render(<App />);
+  await screen.findByText("DeepSeek");
+  const deepseekMark = screen
+    .getByRole("button", { name: "Show details for DeepSeek, Personal" })
+    .querySelector(".provider-mark");
+  expect(deepseekMark).not.toBeNull();
+  expect(deepseekMark).toHaveClass("provider-mark", "mark-deepseek");
+  const unknownMark = screen
+    .getByRole("button", { name: "Show details for Unknown Vendor, Other" })
+    .querySelector(".provider-mark");
+  expect(unknownMark).not.toBeNull();
+  // unknown vendor keeps the base class only — the CSS fallback plate paints it
+  expect(unknownMark?.className).toBe("provider-mark");
+});

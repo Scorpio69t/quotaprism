@@ -110,6 +110,22 @@ function localTime(value: string, language: Language): string {
   }).format(new Date(value));
 }
 
+/**
+ * Vendor mark class for a provider, keyed by provider name (the DTO has no
+ * provider id on AccountSnapshot). Unknown providers return "" and fall back to
+ * the neutral .provider-mark plate — never derive classes from account ids:
+ * real ids are account-{uuid} and would only match by accident.
+ */
+function markClass(providerName: string): string {
+  const name = providerName.toLowerCase();
+  if (name.includes("atlas")) return "mark-atlas";
+  if (name.includes("nova")) return "mark-nova";
+  if (name.includes("orbit")) return "mark-orbit";
+  if (name.includes("deepseek")) return "mark-deepseek";
+  if (name.includes("openrouter")) return "mark-openrouter";
+  return "";
+}
+
 function quotaLabel(quota: QuotaWindow, language: Language): string {
   if (language === "en") return quota.label;
   const labels: Record<string, string> = {
@@ -289,7 +305,11 @@ function ProviderCard({
           onClick={() => setExpanded(!expanded)}
         >
           <span
-            className={`provider-mark mark-${account.accountId.slice(-1)}`}
+            className={
+              markClass(account.providerName)
+                ? `provider-mark ${markClass(account.providerName)}`
+                : "provider-mark"
+            }
             aria-hidden="true"
           >
             {account.providerName.charAt(0)}

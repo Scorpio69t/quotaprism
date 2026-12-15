@@ -1,0 +1,184 @@
+/* QuotaPrism design tokens · Electron Blue (design/prototype-v3)
+ *
+ * Source of truth (anti-drift: apps/desktop/src/tokens.test.ts):
+ *   - design/prototype-v3/css/app.css  :root / [data-theme="dark"] / [data-theme="light"]  (lines 7-129)
+ *   - design/prototype-v3/css/app.css  .mark-atlas / .mark-nova / .mark-orbit / .mark-deepseek /
+ *     .mark-openrouter  (lines 1307-1311, mirrored in ../styles.css next to the fallback plate)
+ *   - design/prototype-v3/index.html  first #gBrand stops  (lines 14-17; a duplicate id follows
+ *     at 18-21 — browsers take the first, and so do we)
+ * Type scale, radius extras and mark sizes follow design/prototype-v3/DESIGN.md:45-51.
+ * Fonts are local-only (Bahnschrift / Cascadia Code) — no external font URLs.
+ *
+ * The mirrored rules below are prettier-ignore'd so their values stay byte-comparable
+ * with the design source; tokens.test.ts asserts the sync.
+ */
+
+/* ---------- Shared (:root) — verbatim design/prototype-v3/css/app.css:7-21 ---------- */
+
+/* prettier-ignore */
+:root {
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-num: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", "PingFang SC", sans-serif;
+  --font-mono: "Cascadia Code", "Cascadia Mono", "JetBrains Mono", Consolas, "SF Mono", monospace;
+  --r-window: 28px;
+  --r-card: 20px;
+  --r-inner: 12px;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  /* focal-card gradient: swap these six values (plus the --brand* tokens) to re-tint the accent */
+  --hero-1: #2f8df5;
+  --hero-2: #2452e0;
+  --hero-3: #201463;
+  --hero-deep: rgba(36, 82, 224, 0.9);
+  --hero-glow: rgba(129, 140, 248, 0.6);
+  --hero-edge: rgba(178, 188, 255, 0.42);
+}
+
+/* ---------- Radius extras (DESIGN.md:51) + type scale (DESIGN.md:47) + mark sizes ---------- */
+
+:root {
+  --r-hero: 26px;
+  --r-list: 24px;
+  --r-row: 18px;
+  --r-pill: 999px;
+
+  --fs-hero: 64px;
+  --fs-hero-compact: 52px;
+  --fs-topbar: 30px;
+  --fs-section: 22px;
+  --fs-row-value: 21px;
+  --fs-body: 13px;
+  --fs-aux: 12px;
+  --fs-aux-sm: 11px;
+  --fs-meta: 10.5px;
+  --fw-hero: 600;
+
+  --mark-size: 44px;
+  --mark-size-sm: 30px;
+  --mark-radius: 50%;
+  --mark-radius-sm: 9px;
+
+  /* brand logo gradient — design/prototype-v3/index.html:14-17 first gBrand */
+  /* prettier-ignore */
+  --brand-logo-from: #2F8DF5;
+  /* prettier-ignore */
+  --brand-logo-to: #8B5CF6;
+  /* prettier-ignore */
+  --brand-logo: linear-gradient(135deg, #2F8DF5, #8B5CF6);
+}
+
+/* ---------- Dark theme — verbatim design/prototype-v3/css/app.css:24-75 ---------- */
+
+/* prettier-ignore */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --stage-bg: radial-gradient(1200px 800px at 50% 120%, #2c3a4d 0%, #1a2430 45%, #141b24 100%);
+  --shell: #050506;
+  --shell-border: rgba(255, 255, 255, 0.06);
+  --surface: #101113;
+  --surface-2: #17181b;
+  --surface-3: #1f2024;
+  --surface-hover: rgba(255, 255, 255, 0.06);
+  --border: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --text-1: #f4f5f7;
+  --text-2: #a3a8b1;
+  --text-3: #6f757f;
+  --brand: #a78bfa;
+  --brand-strong: #c4b5fd;
+  --brand-soft: rgba(167, 139, 250, 0.16);
+  --brand-border: rgba(167, 139, 250, 0.42);
+  --green: #22c55e;
+  --green-text: #4ade80;
+  --green-soft: rgba(34, 197, 94, 0.14);
+  --amber: #f6c177;
+  --amber-text: #fcd38a;
+  --amber-soft: rgba(246, 193, 119, 0.14);
+  --amber-border: rgba(246, 193, 119, 0.36);
+  --red: #ff6b6b;
+  --red-text: #ff8f8f;
+  --red-soft: rgba(255, 107, 107, 0.12);
+  --red-border: rgba(255, 107, 107, 0.34);
+  --steel: #5b8fd6;
+  --gray-dot: #6b7280;
+  --track: rgba(255, 255, 255, 0.08);
+  --dot-off: rgba(255, 255, 255, 0.16);
+  --meter-fill: linear-gradient(90deg, #5b8fd6, #8fbdf5);
+  --meter-low: linear-gradient(90deg, #f6c177, #ffe2a8);
+  --primary-bg: #ffffff;
+  --primary-text: #0a0a0b;
+  --accent: var(--green);
+  --accent-text: var(--green-text);
+  --focus-ring: rgba(167, 139, 250, 0.6);
+  --glass-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
+  --glass-border: rgba(255, 255, 255, 0.16);
+  --card-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 18px 40px -24px rgba(0, 0, 0, 0.8);
+  --window-shadow: 0 50px 120px -40px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --popover-bg: rgba(22, 23, 26, 0.94);
+  --scrim: rgba(0, 0, 0, 0.6);
+  --toast-bg: rgba(24, 25, 28, 0.96);
+  --skeleton-a: #17181b;
+  --skeleton-b: #202126;
+  --dock-bg: rgba(14, 14, 16, 0.86);
+  --dock-border: rgba(255, 255, 255, 0.1);
+}
+
+/* ---------- Light theme — verbatim design/prototype-v3/css/app.css:78-129 ---------- */
+
+/* prettier-ignore */
+[data-theme="light"] {
+  color-scheme: light;
+  --stage-bg: radial-gradient(1200px 800px at 50% 120%, #dfe6ee 0%, #e9edf3 55%, #f1f3f6 100%);
+  --shell: #f6f6f7;
+  --shell-border: rgba(0, 0, 0, 0.06);
+  --surface: #ffffff;
+  --surface-2: #f3f3f5;
+  --surface-3: #e9e9ec;
+  --surface-hover: rgba(0, 0, 0, 0.05);
+  --border: rgba(0, 0, 0, 0.07);
+  --border-strong: rgba(0, 0, 0, 0.14);
+  --text-1: #15161a;
+  --text-2: #5c626b;
+  --text-3: #8a9099;
+  --brand: #8b5cf6;
+  --brand-strong: #7c3aed;
+  --brand-soft: rgba(139, 92, 246, 0.13);
+  --brand-border: rgba(139, 92, 246, 0.4);
+  --green: #16a34a;
+  --green-text: #15803d;
+  --green-soft: rgba(22, 163, 74, 0.12);
+  --amber: #d97706;
+  --amber-text: #b45309;
+  --amber-soft: rgba(217, 119, 6, 0.12);
+  --amber-border: rgba(217, 119, 6, 0.34);
+  --red: #dc2626;
+  --red-text: #b91c1c;
+  --red-soft: rgba(220, 38, 38, 0.08);
+  --red-border: rgba(220, 38, 38, 0.3);
+  --steel: #3b6fc9;
+  --gray-dot: #9ca3af;
+  --track: rgba(0, 0, 0, 0.08);
+  --dot-off: rgba(0, 0, 0, 0.12);
+  --meter-fill: linear-gradient(90deg, #3b6fc9, #6fa0e6);
+  --meter-low: linear-gradient(90deg, #d97706, #f0b24a);
+  --primary-bg: #15161a;
+  --primary-text: #ffffff;
+  --accent: var(--green);
+  --accent-text: var(--green-text);
+  --focus-ring: rgba(139, 92, 246, 0.55);
+  --glass-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.7));
+  --glass-border: rgba(0, 0, 0, 0.08);
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 12px 30px -18px rgba(20, 30, 50, 0.18);
+  --window-shadow: 0 40px 100px -40px rgba(30, 40, 60, 0.4), 0 0 0 1px rgba(0, 0, 0, 0.04);
+  --popover-bg: rgba(255, 255, 255, 0.96);
+  --scrim: rgba(20, 24, 34, 0.35);
+  --toast-bg: rgba(255, 255, 255, 0.98);
+  --skeleton-a: #ededf0;
+  --skeleton-b: #f6f6f8;
+  --dock-bg: rgba(255, 255, 255, 0.86);
+  --dock-border: rgba(0, 0, 0, 0.08);
+}
+
+/* ---------- Vendor mark gradients ----------
+   The five .mark-* rules (verbatim design/prototype-v3/css/app.css:1307-1311) live in
+   ../styles.css right after .provider-mark: they must cascade after the fallback
+   plate on .provider-mark or they would lose the tie on specificity. */
