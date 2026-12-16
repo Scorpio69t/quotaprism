@@ -797,7 +797,7 @@ test("connects DeepSeek using the dedicated command and clears the key", async (
   render(<App />);
   await screen.findByText("Personal", { selector: ".row-alias" });
   fireEvent.click(screen.getByRole("button", { name: "Connect DeepSeek" }));
-  expect(screen.getByText(/read your API account balance/)).toBeVisible();
+  expect(screen.getByText(/Reads official account balances/)).toBeVisible();
   fireEvent.change(screen.getByLabelText("Account alias"), {
     target: { value: "Personal" },
   });
@@ -937,9 +937,7 @@ test("quick actions are keyboard reachable and drive their flows", async () => {
 
   fireEvent.click(within(railNav).getByRole("button", { name: "Overview" }));
   fireEvent.click(quickButton("Add account"));
-  expect(
-    screen.getByRole("button", { name: "Connect DeepSeek" }),
-  ).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /DeepSeek/ })).toBeInTheDocument();
 });
 
 test("vault copy-diagnostics copies only a redacted summary and toasts", async () => {
@@ -1130,9 +1128,7 @@ test("switches shell views from the icon rail and marks the active nav item", as
   fireEvent.click(
     within(railNav).getByRole("button", { name: "Connect account" }),
   );
-  expect(
-    screen.getByRole("button", { name: "Connect DeepSeek" }),
-  ).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /DeepSeek/ })).toBeInTheDocument();
 
   fireEvent.click(within(railNav).getByRole("button", { name: "Overview" }));
   expect(
@@ -1707,7 +1703,7 @@ test.each([
     // reconnect routes to the connect flow
     fireEvent.click(within(banner).getByRole("button", { name: "Reconnect" }));
     expect(
-      screen.getByRole("button", { name: "Connect DeepSeek" }),
+      screen.getByRole("button", { name: /DeepSeek/ }),
     ).toBeInTheDocument();
   },
 );

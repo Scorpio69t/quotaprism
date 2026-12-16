@@ -4290,3 +4290,388 @@ p {
     display: none;
   }
 }
+/* ---------- Connect page v3 (R3-connect-v3, prototype app.css:2380-2800) ---------- */
+
+.connect-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 336px;
+  gap: 14px;
+  align-items: start;
+}
+
+.connect-main,
+.connect-side {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.provider-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.provider-option {
+  position: relative;
+  text-align: left;
+  padding: 16px 18px;
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-family: inherit;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.12s ease,
+    background 0.15s ease;
+}
+
+.provider-option:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+}
+
+.provider-option:active {
+  transform: scale(0.99);
+}
+
+.provider-option.selected {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  box-shadow: 0 0 0 3px var(--brand-soft);
+}
+
+.po-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.po-name {
+  min-width: 0;
+}
+
+.po-name strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.po-name span {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.po-check {
+  margin-left: auto;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  display: grid;
+  place-items: center;
+  color: transparent;
+  flex: none;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.provider-option.selected .po-check {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+
+.po-desc {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-2);
+  margin: 0;
+}
+
+.po-foot {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.planned-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.planned-block .label {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.planned-list {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.planned-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-3);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 10px;
+}
+
+.planned-chip::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+.form-card {
+  padding: 20px 22px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.form-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.form-head h2 {
+  font-family: var(--font-num);
+  font-size: 20px;
+  font-weight: 600;
+  margin: 0;
+  letter-spacing: -0.02em;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.field label .opt {
+  font-weight: 500;
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.input-wrap > .icon {
+  position: absolute;
+  left: 12px;
+  width: 15px;
+  height: 15px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+.input-wrap .input {
+  padding-left: 36px;
+}
+
+.input-wrap.has-toggle .input {
+  padding-right: 42px;
+}
+
+.input-toggle {
+  position: absolute;
+  right: 5px;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.input-toggle:hover {
+  background: var(--surface-hover);
+  color: var(--text-1);
+}
+
+.field-help {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.form-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.form-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.step {
+  display: flex;
+  gap: 11px;
+  align-items: flex-start;
+}
+
+.step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+  font-family: var(--font-num);
+  font-size: 11px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  flex: none;
+  margin-top: 1px;
+}
+
+/* the flow indicator advances with the connect flow (R3) */
+.step.current .step-num {
+  background: var(--brand);
+  color: var(--primary-text);
+}
+
+.step.done .step-num {
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+}
+
+.step strong {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.picker-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 9px;
+  padding: 36px 20px;
+  min-height: 220px;
+}
+
+.picker-empty h4 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.picker-empty p {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-2);
+  max-width: 320px;
+  line-height: 1.5;
+}
+
+@media (max-width: 1020px) {
+  .connect-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.connect-note {
+  display: flex;
+  gap: 8px;
+}
+
+.connect-note .note-icon {
+  color: var(--accent-text);
+  flex: none;
+  margin-top: 1px;
+}
+
+.connect-note strong {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.connect-note p {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+
+/* R3 复审修复：表单字段按原型 14px 间距纵向堆叠（views.js:815 内联
+   display:flex;flex-direction:column;gap:14px） */
+.connect-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* R3 复审修复：<=1240px 侧栏收窄至 300px（原型 app.css:4093-4098）；
+   1020 折叠规则必须置于其后，避免级联把 300px 轨道带回折叠尺寸 */
+@media (max-width: 1240px) {
+  .connect-grid,
+  .detail-grid {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+}
+
+@media (max-width: 1020px) {
+  .connect-grid,
+  .detail-grid {
+    grid-template-columns: 1fr;
+  }
+}

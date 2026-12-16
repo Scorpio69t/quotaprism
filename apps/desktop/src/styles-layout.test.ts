@@ -218,3 +218,70 @@ test("F26: modal action buttons are 36px tall", () => {
   const actions = parseDeclarations(blocks.get(".modal-actions .btn") ?? "");
   expect(actions.get("height")).toBe("36px");
 });
+
+/* ---------- R3 review locks (connect form gap + side-column breakpoints) ---------- */
+
+/** Source-ordered `grid-template-columns` rules for an exact selector part. */
+function columnRulesFor(css: string, target: string): DisplayRule[] {
+  const noComments = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const out: DisplayRule[] = [];
+  let order = 0;
+  const process = (text: string, maxWidth: number | null): void => {
+    let i = 0;
+    while (i < text.length) {
+      const open = text.indexOf("{", i);
+      if (open === -1) break;
+      const selector = normalize(text.slice(i, open));
+      let depth = 1;
+      let j = open + 1;
+      while (j < text.length && depth > 0) {
+        const ch = text[j];
+        if (ch === "{") depth += 1;
+        else if (ch === "}") depth -= 1;
+        j += 1;
+      }
+      const body = text.slice(open + 1, j - 1);
+      if (selector.startsWith("@")) {
+        const width = /max-width:\s*(\d+)px/.exec(selector);
+        process(body, width ? Number(width[1]) : maxWidth);
+      } else if (selector) {
+        for (const part of selector.split(",").map(normalize)) {
+          if (part !== `.${target}`) continue;
+          const columns = /grid-template-columns:\s*([^;]+);/.exec(body);
+          if (columns) {
+            out.push({
+              selector: part,
+              display: normalize(columns[1]),
+              spec: (part.match(/[.:#\[]/g) ?? []).length,
+              order: (order += 1),
+              maxWidth,
+            });
+          }
+        }
+      }
+      i = j;
+    }
+  };
+  process(noComments, null);
+  return out;
+}
+
+test("R3: the connect form stacks its fields at the prototype 14px gap", () => {
+  // views.js:815 — display:flex;flex-direction:column;gap:14px
+  const form = parseDeclarations(blocks.get(".connect-form") ?? "");
+  expect(form.get("display")).toBe("flex");
+  expect(form.get("flex-direction")).toBe("column");
+  expect(form.get("gap")).toBe("14px");
+});
+
+test("R3: connect/detail side columns narrow to 300px at <=1240px and stack at <=1020px", () => {
+  // prototype app.css:4093-4098 — .dash-grid,.detail-grid,.connect-grid 300px
+  for (const target of ["connect-grid", "detail-grid"]) {
+    const rules = columnRulesFor(appCss, target);
+    expect(rules.length).toBeGreaterThan(0);
+    expect(effectiveDisplay(rules, 1440)).toBe("minmax(0, 1fr) 336px");
+    expect(effectiveDisplay(rules, 1240)).toBe("minmax(0, 1fr) 300px");
+    expect(effectiveDisplay(rules, 1080)).toBe("minmax(0, 1fr) 300px");
+    expect(effectiveDisplay(rules, 900)).toBe("1fr");
+  }
+});

@@ -211,16 +211,7 @@ export const copy = {
     zh: "请输入账户名称和密钥。",
     en: "Enter an alias and API key.",
   },
-  experimental_read_your_api_account_balance: {
-    zh: "实验性接入，仅查询 API 账户余额。",
-    en: "Experimental · read your API account balance.",
-  },
-  experimental_read_your_api_key_limits_and_us: {
-    zh: "实验性接入，仅查询 API Key 的额度和用量。",
-    en: "Experimental · read your API key limits and usage.",
-  },
   account_alias: { zh: "账户名称", en: "Account alias" },
-  e_g_personal: { zh: "例如：个人账户", en: "e.g. Personal" },
   cancel: { zh: "取消", en: "Cancel" },
   connecting: { zh: "正在连接…", en: "Connecting…" },
   verify_and_connect: { zh: "验证并连接", en: "Verify and connect" },
@@ -437,6 +428,68 @@ export const copy = {
     zh: "未验证的只读接入",
     en: "Read-only integration, unverified",
   },
+  // ---- connect page v3 (R3-connect-v3, views.js renderConnect) ----
+  chooseProvider: { zh: "选择供应商", en: "Choose a provider" },
+  realAccountsReadonly: {
+    zh: "真实账户 · 只读",
+    en: "Real accounts · read-only",
+  },
+  chipExperimental: { zh: "Experimental", en: "Experimental" },
+  chipReadonly: { zh: "只读", en: "Read-only" },
+  chipNoModelCalls: { zh: "不调用模型", en: "No model calls" },
+  moreProvidersPlanned: {
+    zh: "更多供应商仍在证据整理或适配计划中：",
+    en: "More providers are still gathering evidence or planned:",
+  },
+  accountDetailsHead: { zh: "账户信息", en: "Account details" },
+  stepTwo: { zh: "第 2 步", en: "Step 2" },
+  experimentalAccess: { zh: "实验性接入", en: "Experimental" },
+  aliasOpt: { zh: "仅本机展示", en: "Local display only" },
+  aliasPlaceholder: {
+    zh: "例如：个人 API / 团队账户",
+    en: "e.g. Personal API / Team",
+  },
+  apiKeyLabel: { zh: "API Key", en: "API Key" },
+  keyOpt: { zh: "只读查询权限即可", en: "Read-only scope is enough" },
+  keyPlaceholder: {
+    zh: "粘贴只读 API Key",
+    en: "Paste your read-only API key",
+  },
+  keyHelp: {
+    zh: "验证成功后写入系统凭据库；不会回显或写入 SQLite。",
+    en: "Stored in the system credential store after verification; never echoed or written to SQLite.",
+  },
+  hideKey: { zh: "隐藏密钥", en: "Hide key" },
+  showKey: { zh: "显示密钥", en: "Show key" },
+  verificationFailed: {
+    zh: "无法完成只读验证",
+    en: "Read-only verification failed",
+  },
+  pickerEmptyTitle: { zh: "先选择一个供应商", en: "Choose a provider first" },
+  pickerEmptyBody: {
+    zh: "仅接入有官方文档证据与明确授权方式的只读接口。实验性接入在验证其边界前不会标记为 verified。",
+    en: "Only read-only endpoints with official documentation and clear authorization are listed. Experimental integrations stay unverified until their boundaries are validated.",
+  },
+  connectFlowTitle: { zh: "连接流程", en: "Connect flow" },
+  flowStepProvider: { zh: "选择供应商", en: "Choose a provider" },
+  flowStepCredentials: { zh: "填写凭据", en: "Enter credentials" },
+  flowStepVerify: { zh: "验证并连接", en: "Verify & connect" },
+  securityTitle: { zh: "安全边界", en: "Security boundaries" },
+  securityStorage: { zh: "存储", en: "Storage" },
+  securityStorageValue: { zh: "系统凭据库", en: "OS credential store" },
+  securityNetwork: { zh: "网络", en: "Network" },
+  securityNetworkValue: {
+    zh: "固定 HTTPS 目的地",
+    en: "Fixed HTTPS host",
+  },
+  securityRedirects: { zh: "重定向", en: "Redirects" },
+  securityRedirectsValue: { zh: "拒绝", en: "Rejected" },
+  securityBodyLimit: { zh: "响应上限", en: "Body limit" },
+  securityBodyLimitValue: { zh: "512 KiB · 15 s", en: "512 KiB · 15 s" },
+  readOnlyNoteTitle: {
+    zh: "只做一次只读验证",
+    en: "One read-only verification request",
+  },
 } as const;
 
 export type SettingsSectionId = (typeof copy.settingsSections)[number]["id"];
@@ -508,15 +561,6 @@ export function amountLine(parts: {
 /** Connect-flow title and security note (views.js connect copy). */
 export function connectTitle(providerName: string, language: Language): string {
   return language === "zh" ? `连接 ${providerName}` : `Connect ${providerName}`;
-}
-
-export function connectSecurity(
-  providerName: string,
-  language: Language,
-): string {
-  return language === "zh"
-    ? `密钥发送至 ${providerName} 验证，并保存在系统凭据库中；不会调用模型。`
-    : `The key is sent to ${providerName} for verification and stored in your system credential store. No model requests are made.`;
 }
 
 /** Connect-flow error copy (per provider, [zh, en] via Pair). */
@@ -809,4 +853,67 @@ export function evidenceText(
 /** Detail hero big amount for balance accounts: "CNY 49.5889" (unknown = —). */
 export function moneyText(amount: string | null, currency: string): string {
   return amount === null ? "—" : `${currency} ${amount}`;
+}
+
+/* ---------- R3-connect-v3: provider picker data (views.js:747-771) ---------- */
+
+/** The only two selectable providers on the connect page. */
+export const connectProviders = [
+  {
+    id: "deepseek",
+    name: "DeepSeek",
+    mark: "deepseek",
+    letter: "D",
+    tagline: {
+      zh: "余额查询 · 官方 API",
+      en: "Balance · Official API",
+    } as Pair,
+    desc: {
+      zh: "读取官方 API 账户余额：可用、赠送与充值金额按币种分别显示，不推算额度百分比。",
+      en: "Reads official account balances: available, granted, and topped-up amounts per currency, with no invented percentages.",
+    } as Pair,
+  },
+  {
+    id: "openrouter",
+    name: "OpenRouter",
+    mark: "openrouter",
+    letter: "OR",
+    tagline: {
+      zh: "Key 限额与用量 · 官方 API",
+      en: "Key limits & usage · Official API",
+    } as Pair,
+    desc: {
+      zh: "读取 API Key 的限额、剩余积分、日/周/月累计用量与免费模型等级计数；不把累计用量当作周期已用。",
+      en: "Reads key limits, remaining credits, daily/weekly/monthly usage, and free-model tier counts without treating total usage as period usage.",
+    } as Pair,
+  },
+] as const;
+
+/** Static planned chips (views.js planned-block) — not selectable. */
+export const plannedProviders: Array<{ name: string; note: Pair }> = [
+  {
+    name: "Kimi Code",
+    note: {
+      zh: "CLI 已验证 / 适配器 Planned",
+      en: "CLI verified / adapter planned",
+    },
+  },
+  { name: "MiniMax", note: { zh: "Planned", en: "Planned" } },
+  { name: "GLM Coding", note: { zh: "Planned", en: "Planned" } },
+  { name: "Codex", note: { zh: "Planned", en: "Planned" } },
+  { name: "Claude Code", note: { zh: "Planned", en: "Planned" } },
+];
+
+/** Read-only verification note (views.js security note card). */
+export function readOnlyNote(
+  providerName: string | null,
+  language: Language,
+): string {
+  return providerName
+    ? language === "zh"
+      ? `只向 ${providerName} 的官方只读端点发送请求；不调用模型、不读取浏览器数据、不向第三方发送凭据。失败不会保存密钥。`
+      : `Only the official read-only ${providerName} endpoint is called. No model requests, no browser data, no third-party credential sharing. Failed attempts save nothing.`
+    : language === "zh"
+      ? "仅向你所选供应商的官方只读端点发送请求；不调用模型、不读取浏览器数据、不向第三方发送凭据。"
+      : "Only the chosen provider's official read-only endpoint is called. No model requests, no browser data, no third-party credential sharing.";
 }

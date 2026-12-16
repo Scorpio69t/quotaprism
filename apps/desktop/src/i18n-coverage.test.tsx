@@ -299,7 +299,7 @@ test("zh copy covers settings, toast, modal and the connect form", async () => {
 
   // connect form
   fireEvent.click(screen.getByRole("button", { name: "连接 DeepSeek" }));
-  expect(screen.getByText(/仅查询 API 账户余额/)).toBeInTheDocument();
+  expect(screen.getByText(/读取官方 API 账户余额/)).toBeInTheDocument();
   expect(screen.getByText("账户名称")).toBeInTheDocument();
 });
 

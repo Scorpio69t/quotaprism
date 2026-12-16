@@ -917,26 +917,18 @@ export function App() {
                     />
                   ) : null)}
                 {view === "overview" && overviewBody}
-                {view === "connect" &&
-                  (showConnect ? (
-                    <ConnectProvider
-                      provider={showConnect}
-                      language={language}
-                      onClose={closeConnect}
-                      onConnected={async () => {
-                        await load();
-                        setShowConnect(null);
-                        setView("overview");
-                      }}
-                    />
-                  ) : (
-                    <ConnectTriggers
-                      language={language}
-                      onConnect={(provider) => openConnect(provider)}
-                      deepSeekTrigger={deepSeekTrigger}
-                      openRouterTrigger={openRouterTrigger}
-                    />
-                  ))}
+                {view === "connect" && (
+                  <ConnectProvider
+                    provider={showConnect}
+                    language={language}
+                    onClose={closeConnect}
+                    onConnected={async () => {
+                      await load();
+                      setShowConnect(null);
+                      setView("overview");
+                    }}
+                  />
+                )}
                 {view === "tray" && (
                   <div className="tray-stage">
                     <div className="tray-notes">
