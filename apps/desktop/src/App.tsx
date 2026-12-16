@@ -18,7 +18,6 @@ import type { ConnectProviderId } from "./ConnectProvider";
 import { ipc } from "./ipc";
 import {
   copy,
-  isZh,
   localeFor,
   locateFailed,
   lowWindowAlert,
@@ -31,6 +30,7 @@ import {
 import {
   accountStatus,
   evidenceStatusFor,
+  LOW_THRESHOLD,
   markClassFor as markClassForId,
   sourceLabel,
   type EvidenceStatus,
@@ -47,6 +47,7 @@ import { Toast, type ToastItem } from "./components/Toast";
 import { Banner, bannerToneFor } from "./components/Banner";
 import { Skeleton } from "./components/Skeleton";
 import { TrayPanel } from "./components/TrayPanel";
+import { SettingsPage } from "./components/SettingsPage";
 import { AccountDetailPage } from "./components/AccountDetailPage";
 
 const panel = new URLSearchParams(window.location.search).has("panel");
@@ -147,14 +148,16 @@ function sortedRows(
 function lowAlertsFor(
   overview: Overview | null,
   language: Language,
+  threshold: number,
 ): LowAlert[] {
   if (!overview) return [];
   const alerts: LowAlert[] = [];
   for (const account of overview.accounts) {
-    if (accountStatus(account) !== "low") continue;
+    if (accountStatus(account, threshold) !== "low") continue;
     const lows = account.snapshot.windows.filter(
       (window) =>
-        window.remainingPercent !== null && window.remainingPercent <= 15,
+        window.remainingPercent !== null &&
+        window.remainingPercent <= threshold,
     );
     const title = `${account.providerName} · ${account.alias}`;
     if (lows.length === 0) {
@@ -174,7 +177,7 @@ function lowAlertsFor(
     alerts.push({
       accountId: account.accountId,
       title,
-      description: lowWindowAlert(percent, language),
+      description: lowWindowAlert(percent, threshold, language),
     });
   }
   return alerts;
@@ -190,6 +193,7 @@ type OverviewBodyProps = {
   setAccountSort: (sort: AccountSort) => void;
   query: string;
   onClearQuery: () => void;
+  threshold: number;
   evidenceFor: (account: AccountSnapshot) => EvidenceStatus | undefined;
   markClassFor: (account: AccountSnapshot) => string;
   overview: Overview | null;
@@ -257,6 +261,7 @@ function OverviewBody({
   setAccountSort,
   query,
   onClearQuery,
+  threshold,
   evidenceFor,
   markClassFor,
   overview,
@@ -363,6 +368,7 @@ function OverviewBody({
           onViewChange={setQuotaView}
           language={language}
           valueStrings={t}
+          threshold={threshold}
           onAddAccount={onAddAccount}
           onLoadDemo={onReload}
         />
@@ -372,6 +378,7 @@ function OverviewBody({
         total={overview?.accounts.length ?? "—"}
         query={query}
         onClearQuery={onClearQuery}
+        threshold={threshold}
         accountSort={accountSort}
         onAccountSortChange={setAccountSort}
         language={language}
@@ -467,6 +474,7 @@ function OverviewBody({
         <StatusOverviewCard
           accounts={overview?.accounts ?? []}
           language={language}
+          threshold={threshold}
         />
         <QuickActionsCard
           language={language}
@@ -497,6 +505,9 @@ export function App() {
   const [view, setView] = useState<ShellView | "account/detail">("overview");
   const [detailAccountId, setDetailAccountId] = useState<string | null>(null);
   const [settingsSection, setSettingsSection] = useState("general");
+  // window-memory preferences (R4): never persisted, never synced
+  const [lowThreshold, setLowThreshold] = useState<number>(LOW_THRESHOLD);
+  const [refreshInterval, setRefreshInterval] = useState<number>(0);
   const [query, setQuery] = useState("");
   const [providerIdByAccount, setProviderIdByAccount] = useState<
     Map<string, string>
@@ -648,8 +659,9 @@ export function App() {
   // pills and the status-overview card (window-only counting missed the
   // balance-only low case of rule ④).
   const lowCount = overview
-    ? overview.accounts.filter((account) => accountStatus(account) === "low")
-        .length
+    ? overview.accounts.filter(
+        (account) => accountStatus(account, lowThreshold) === "low",
+      ).length
     : null;
   const hasDemo =
     overview?.accounts.some((account) => account.snapshot.source === "demo") ??
@@ -684,7 +696,7 @@ export function App() {
     : null;
   const accounts = visible ? sortedRows(visible, accountSort) : null;
 
-  const lowAlerts = lowAlertsFor(overview, language);
+  const lowAlerts = lowAlertsFor(overview, language, lowThreshold);
 
   // F9: the tray shows every account — the dashboard's search filter is a
   // dashboard concern; only the sort applies here.
@@ -780,12 +792,6 @@ export function App() {
     setTheme(resolved === "dark" ? "light" : "dark");
   };
 
-  const currentSection =
-    copy.settingsSections.find((section) => section.id === settingsSection) ??
-    copy.settingsSections[0];
-  const onLanguageChange = setLanguage;
-  const onThemeChange = setTheme;
-
   const overviewBody = (
     <OverviewBody
       panel={panel}
@@ -797,6 +803,7 @@ export function App() {
       setAccountSort={setAccountSort}
       query={query}
       onClearQuery={() => setQuery("")}
+      threshold={lowThreshold}
       evidenceFor={evidenceFor}
       markClassFor={markClassFor}
       overview={overview}
@@ -838,6 +845,8 @@ export function App() {
             hasDemo={hasDemo}
             stale={refreshStatus?.stale ?? false}
             lowCount={lowCount ?? 0}
+            threshold={lowThreshold}
+            refreshInterval={refreshInterval}
             updatedAt={latestObservedAt}
             pinned={pinned}
             refreshInFlight={refreshStatus?.inFlight ?? false}
@@ -908,6 +917,7 @@ export function App() {
                   (detailAccountId ? (
                     <AccountDetailPage
                       accountId={detailAccountId}
+                      threshold={lowThreshold}
                       language={language}
                       view={quotaView}
                       refreshStatus={refreshStatus}
@@ -945,6 +955,8 @@ export function App() {
                       hasDemo={hasDemo}
                       stale={refreshStatus?.stale ?? false}
                       lowCount={lowCount ?? 0}
+                      threshold={lowThreshold}
+                      refreshInterval={refreshInterval}
                       updatedAt={latestObservedAt}
                       pinned={pinned}
                       refreshInFlight={refreshStatus?.inFlight ?? false}
@@ -964,111 +976,25 @@ export function App() {
                   </div>
                 )}
                 {view === "settings" && (
-                  <div className="settings-layout">
-                    <nav
-                      className="settings-nav"
-                      aria-label={pick(copy.settingsNavLabel, language)}
-                    >
-                      {copy.settingsSections.map((section) => (
-                        <button
-                          key={section.id}
-                          type="button"
-                          className={
-                            settingsSection === section.id ? "active" : ""
-                          }
-                          aria-current={
-                            settingsSection === section.id ? "true" : undefined
-                          }
-                          onClick={() => setSettingsSection(section.id)}
-                        >
-                          {pick(section.label, language)}
-                        </button>
-                      ))}
-                    </nav>
-                    <div className="settings-content">
-                      <section className="settings-panel">
-                        <div className="settings-panel-head">
-                          <h2>{pick(currentSection.label, language)}</h2>
-                          <p>{pick(currentSection.desc, language)}</p>
-                        </div>
-                        {currentSection.implemented &&
-                        currentSection.id === "general" ? (
-                          <div className="setting-row">
-                            <div className="sr-text">
-                              <strong>
-                                {pick(copy.languageLabel, language)}
-                              </strong>
-                            </div>
-                            <div
-                              className="setting-control"
-                              role="radiogroup"
-                              aria-label={pick(copy.languageLabel, language)}
-                            >
-                              <label className="radio-option">
-                                <input
-                                  type="radio"
-                                  name="settings-language"
-                                  checked={!isZh(language)}
-                                  onChange={() => onLanguageChange("en")}
-                                />
-                                <span>{pick(copy.english, language)}</span>
-                              </label>
-                              <label className="radio-option">
-                                <input
-                                  type="radio"
-                                  name="settings-language"
-                                  checked={isZh(language)}
-                                  onChange={() => onLanguageChange("zh")}
-                                />
-                                <span>{pick(copy.chinese, language)}</span>
-                              </label>
-                            </div>
-                          </div>
-                        ) : currentSection.implemented ? (
-                          <div
-                            className="theme-cards"
-                            role="radiogroup"
-                            aria-label={pick(copy.themeLabel, language)}
-                          >
-                            {(["dark", "light", "system"] as const).map(
-                              (option) => (
-                                <label className="theme-card" key={option}>
-                                  <input
-                                    type="radio"
-                                    name="settings-theme"
-                                    checked={theme === option}
-                                    onChange={() => onThemeChange(option)}
-                                  />
-                                  <span
-                                    className={`theme-preview tp-${option}`}
-                                    aria-hidden="true"
-                                  />
-                                  <span>
-                                    {pick(
-                                      option === "dark"
-                                        ? copy.themeDark
-                                        : option === "light"
-                                          ? copy.themeLight
-                                          : copy.themeSystem,
-                                      language,
-                                    )}
-                                  </span>
-                                </label>
-                              ),
-                            )}
-                          </div>
-                        ) : (
-                          // F34: the section head already carries the
-                          // description — the planned block adds only the badge
-                          <div className="settings-planned">
-                            <span className="chip amber">
-                              {pick(copy.plannedBadge, language)}
-                            </span>
-                          </div>
-                        )}
-                      </section>
-                    </div>
-                  </div>
+                  <SettingsPage
+                    language={language}
+                    theme={theme}
+                    onThemeChange={setTheme}
+                    onLanguageChange={setLanguage}
+                    settingsSection={settingsSection}
+                    onSettingsSectionChange={setSettingsSection}
+                    lowThreshold={lowThreshold}
+                    onLowThresholdChange={setLowThreshold}
+                    refreshInterval={refreshInterval}
+                    onRefreshIntervalChange={setRefreshInterval}
+                    accounts={overview?.accounts ?? []}
+                    evidenceFor={evidenceFor}
+                    markClassFor={markClassFor}
+                    onOpenDetail={openDetail}
+                    onAddAccount={() => openConnect(null)}
+                    onAccountsChanged={load}
+                    onToast={pushToast}
+                  />
                 )}
               </div>
             </main>

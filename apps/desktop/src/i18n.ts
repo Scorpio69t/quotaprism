@@ -356,6 +356,65 @@ export const copy = {
     zh: "复制脱敏诊断",
     en: "Copy redacted diagnostics",
   },
+
+  // ---- R4 settings (window-memory preferences) ----
+  settingsNote: {
+    zh: "所有设置仅当前窗口内存：不持久化、不跨窗口同步。",
+    en: "All settings live in this window's memory: never persisted, not synced across windows.",
+  },
+  refreshIntervalLabel: { zh: "刷新周期", en: "Refresh interval" },
+  interval1Min: { zh: "1 分", en: "1 min" },
+  interval5Min: { zh: "5 分", en: "5 min" },
+  interval15Min: { zh: "15 分", en: "15 min" },
+  intervalHint: {
+    zh: "仅刷新已启用的账户；手动刷新始终可用。",
+    en: "Refreshes enabled accounts only; manual refresh is always available.",
+  },
+  intervalNotWired: {
+    zh: "仅窗口内存 · 未接入调度（QP-013）",
+    en: "Window memory only · scheduler not wired (QP-013)",
+  },
+  launchAtStartup: { zh: "开机启动", en: "Launch at login" },
+  launchHint: {
+    zh: "登录系统后自动启动托盘；需要明确授权（后续版本支持）。",
+    en: "Starts the tray after login; requires explicit permission (planned).",
+  },
+  alertThreshold: { zh: "预警阈值", en: "Alert threshold" },
+  thresholdHint: {
+    zh: "默认 15%；调整后总览的偏低状态与最高已用卡片立即更新。",
+    en: "Defaults to 15%; adjusting immediately updates low states and the hero focus.",
+  },
+  thresholdMemory: {
+    zh: "仅窗口内存 · 不持久化",
+    en: "Window memory only · not persisted",
+  },
+  localDatabase: { zh: "本机数据库", en: "Local database" },
+  localDatabaseDesc: {
+    zh: "SQLite 单库，仅保存规范化快照与账户元数据；不保存原始 HTTP 响应。",
+    en: "Single SQLite database with normalized snapshots and account metadata; raw HTTP responses are never stored.",
+  },
+  credentialStorage: { zh: "凭据存储", en: "Credential storage" },
+  credentialStorageDesc: {
+    zh: "Windows Credential Manager / macOS Keychain；失败时不降级为明文。",
+    en: "Windows Credential Manager / macOS Keychain; never falls back to plaintext.",
+  },
+  osStoreChip: { zh: "系统凭据库", en: "OS store" },
+  cloudSyncLabel: { zh: "云端同步", en: "Cloud sync" },
+  cloudSyncDesc: {
+    zh: "关闭：没有任何遥测或上传；导出诊断内容已脱敏。",
+    en: "Off: no telemetry or uploads; exported diagnostics are redacted.",
+  },
+  notEnabled: { zh: "未启用", en: "Off" },
+  aboutTagline: {
+    zh: "额度棱镜 · 每一份额度，尽在掌握",
+    en: "Every quota, in clear view",
+  },
+  versionLabel: { zh: "版本", en: "Version" },
+  buildInfo: { zh: "构建信息", en: "Build info" },
+  diagnosticsDesc: {
+    zh: "导出仅含版本与计数的诊断摘要，不含密钥或原始响应。",
+    en: "Exports a summary with version and counts only — never keys or raw responses.",
+  },
   // ---- account detail (R2-account-detail) ----
   accountDetail: { zh: "账户详情", en: "Account detail" },
   back: { zh: "返回", en: "Back" },
@@ -512,10 +571,14 @@ export function heroFootCounts(
 }
 
 /** Window-low notification description (App low-alerts). */
-export function lowWindowAlert(percent: number, language: Language): string {
+export function lowWindowAlert(
+  percent: number,
+  threshold: number,
+  language: Language,
+): string {
   return language === "zh"
-    ? `剩余 ${percent}%，低于 15% 预警阈值。`
-    : `${percent}% remaining, below the 15% threshold.`;
+    ? `剩余 ${percent}%，低于 ${threshold}% 预警阈值。`
+    : `${percent}% remaining, below the ${threshold}% threshold.`;
 }
 
 /** Overview status line — "N needs attention". */
@@ -677,6 +740,14 @@ export const rowCopy: Record<Language, Copy> = {
     reloadDemo: "重新加载账户",
   },
 };
+
+/** Refresh-interval label for a window-memory interval value (0 = manual). */
+export function intervalLabel(seconds: number, language: Language): string {
+  if (seconds === 60) return pick(copy.interval1Min, language);
+  if (seconds === 300) return pick(copy.interval5Min, language);
+  if (seconds === 900) return pick(copy.interval15Min, language);
+  return pick(copy.manualInterval, language);
+}
 
 /** Hero low-threshold chip and status-card threshold meta. */
 export function heroLowChip(threshold: number, language: Language): string {

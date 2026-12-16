@@ -11,7 +11,7 @@ import {
 import {
   focusWindow,
   heroWindowRows,
-  LOW_THRESHOLD,
+  isLowWindow,
   quotaLabel,
   windowValueText,
   type QuotaView,
@@ -25,6 +25,8 @@ type HeroCardProps = {
   onViewChange: (view: QuotaView) => void;
   language: Language;
   valueStrings: ValueStrings;
+  /** Window-memory low threshold (R4). */
+  threshold: number;
   onAddAccount: () => void;
   onLoadDemo: () => void;
 };
@@ -41,6 +43,7 @@ export function HeroCard({
   onViewChange,
   language,
   valueStrings,
+  threshold,
   onAddAccount,
   onLoadDemo,
 }: HeroCardProps) {
@@ -55,10 +58,7 @@ export function HeroCard({
   const hasDemo = accounts.some(
     (account) => account.snapshot.source === "demo",
   );
-  const isLow =
-    focus !== null &&
-    focus.window.remainingPercent !== null &&
-    focus.window.remainingPercent <= LOW_THRESHOLD;
+  const isLow = focus !== null && isLowWindow(focus.window, threshold);
 
   const switchTab = (next: QuotaView) => {
     onViewChange(next);
@@ -76,9 +76,7 @@ export function HeroCard({
   };
 
   const columns: DotColumn[] = rows.slice(0, 6).map((row) => {
-    const low =
-      row.window.remainingPercent !== null &&
-      row.window.remainingPercent <= LOW_THRESHOLD;
+    const low = isLowWindow(row.window, threshold);
     const isFocus =
       focus !== null &&
       focus.account.accountId === row.account.accountId &&
@@ -192,7 +190,7 @@ export function HeroCard({
                       {`${quotaLabel(focus.window, language)} · ${windowValueText(focus.window, view, language, valueStrings)}`}
                       {isLow && (
                         <span className="chip">
-                          {heroLowChip(LOW_THRESHOLD, language)}
+                          {heroLowChip(threshold, language)}
                         </span>
                       )}
                     </div>

@@ -14,6 +14,7 @@ import { Modal } from "./Modal";
 import {
   accountStatus,
   balanceLabel,
+  isLowWindow,
   quotaLabel,
   sourceLabel,
   sourceTagClass,
@@ -61,6 +62,8 @@ type AccountRowProps = {
   };
   evidence: EvidenceStatus | undefined;
   markClass: string;
+  /** Window-memory low threshold (R4): never hardcoded. */
+  threshold: number;
   removable: boolean;
   onRemoved: () => void | Promise<void>;
   /** Open the account detail page (row [›] or the expanded-region entry). */
@@ -84,6 +87,7 @@ export function AccountRow({
   strings,
   evidence,
   markClass,
+  threshold,
   removable,
   onRemoved,
   onOpenDetail,
@@ -181,9 +185,7 @@ export function AccountRow({
                   view === "remaining"
                     ? window.remainingPercent
                     : window.usedPercent;
-                const low =
-                  window.remainingPercent !== null &&
-                  window.remainingPercent <= 15;
+                const low = isLowWindow(window, threshold);
                 const isPrimary = index === primaryIndex;
                 // One line per window (DESIGN.md:59): label · period | meter | value.
                 return (

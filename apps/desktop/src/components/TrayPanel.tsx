@@ -16,14 +16,15 @@ import {
   balanceLabel,
   quotaLabel,
   sourceLabel,
+  isLowWindow,
   statusLabel,
-  LOW_THRESHOLD,
   type EvidenceStatus,
   type QuotaView,
 } from "../accountStatus";
 import {
   agoLabel,
   copy,
+  intervalLabel,
   localeFor,
   pick,
   trayEmptyBody,
@@ -42,6 +43,10 @@ type TrayPanelProps = {
   hasDemo: boolean;
   stale: boolean;
   lowCount: number;
+  /** Window-memory low threshold (R4). */
+  threshold: number;
+  /** Window-memory refresh interval in seconds (0 = manual, R4). */
+  refreshInterval: number;
   updatedAt: string | null;
   pinned: boolean;
   refreshInFlight: boolean;
@@ -118,6 +123,8 @@ function TrayRow({
   language,
   markClass,
   evidence,
+  threshold,
+  intervalText,
   updatedAt,
 }: {
   account: AccountSnapshot;
@@ -125,6 +132,8 @@ function TrayRow({
   language: Language;
   markClass: string;
   evidence: EvidenceStatus | undefined;
+  threshold: number;
+  intervalText: string;
   updatedAt: string | null;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -168,9 +177,7 @@ function TrayRow({
       {account.snapshot.windows.map((window) => {
         const value =
           view === "remaining" ? window.remainingPercent : window.usedPercent;
-        const low =
-          window.remainingPercent !== null &&
-          window.remainingPercent <= LOW_THRESHOLD;
+        const low = isLowWindow(window, threshold);
         return (
           <div
             className="tray-quota"
@@ -216,7 +223,7 @@ function TrayRow({
       {status === "low" && (
         <div className="tray-low-line">
           <AlertTriangle size={13} aria-hidden="true" />
-          {copy.lowLine(LOW_THRESHOLD, language)}
+          {copy.lowLine(threshold, language)}
         </div>
       )}
       <div className="tray-acc-details" id={detailsId} hidden={!expanded}>
@@ -234,7 +241,7 @@ function TrayRow({
         </div>
         <div className="tad-row">
           <span>{pick(copy.interval, language)}</span>
-          <span>{pick(copy.manualInterval, language)}</span>
+          <span>{intervalText}</span>
         </div>
         {/* no account-detail link here: the detail page is still pending */}
       </div>
@@ -257,6 +264,8 @@ export function TrayPanel({
   hasDemo,
   stale,
   lowCount,
+  threshold,
+  refreshInterval,
   updatedAt,
   pinned,
   refreshInFlight,
@@ -430,6 +439,8 @@ export function TrayPanel({
               language={language}
               markClass={markClassFor(account)}
               evidence={evidenceFor(account)}
+              threshold={threshold}
+              intervalText={intervalLabel(refreshInterval, language)}
               updatedAt={account.snapshot.observedAt}
             />
           ))

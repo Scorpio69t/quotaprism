@@ -40,7 +40,7 @@ import {
   sourceLabel,
   statusLabel,
   windowValueText,
-  LOW_THRESHOLD,
+  isLowWindow,
   type QuotaView,
   type ValueStrings,
 } from "../accountStatus";
@@ -134,6 +134,8 @@ function balanceKindLabel(
 }
 
 type AccountDetailPageProps = {
+  /** Window-memory low threshold (R4). */
+  threshold: number;
   accountId: string;
   language: Language;
   view: QuotaView;
@@ -155,6 +157,7 @@ type AccountDetailPageProps = {
  */
 export function AccountDetailPage({
   accountId,
+  threshold,
   language,
   view,
   refreshStatus,
@@ -301,11 +304,7 @@ export function AccountDetailPage({
     : "—";
   const low =
     snapshot !== null &&
-    snapshot.windows.some(
-      (window) =>
-        window.remainingPercent !== null &&
-        window.remainingPercent <= LOW_THRESHOLD,
-    );
+    snapshot.windows.some((window) => isLowWindow(window, threshold));
 
   // value cell text — unknown renders "—" (R2 acceptance: 未知=—)
   const cellText = (window: QuotaWindow, side: QuotaView): string => {
@@ -520,7 +519,7 @@ export function AccountDetailPage({
                 {low && (
                   <div className="chips">
                     <span className="chip">
-                      {heroLowChip(LOW_THRESHOLD, language)}
+                      {heroLowChip(threshold, language)}
                     </span>
                   </div>
                 )}
@@ -669,9 +668,7 @@ export function AccountDetailPage({
                     view === "remaining"
                       ? window.remainingPercent
                       : window.usedPercent;
-                  const windowLow =
-                    window.remainingPercent !== null &&
-                    window.remainingPercent <= LOW_THRESHOLD;
+                  const windowLow = isLowWindow(window, threshold);
                   return (
                     <div
                       className="window-item"

@@ -10,8 +10,7 @@ import {
 import type { AccountSnapshot } from "../generated/types";
 import { copy, pick, type Language } from "../i18n";
 import { accountStatus } from "../accountStatus";
-
-const APP_VERSION = "v0.1.0-dev";
+import { APP_VERSION } from "../version";
 
 type VaultCardProps = {
   accounts: AccountSnapshot[];
@@ -27,6 +26,26 @@ type VaultCardProps = {
  * Redacted diagnostics summary — frontend-visible counts and version only.
  * Never includes secrets, auth headers, or raw API responses.
  */
+/** F27 semantics: a missing clipboard API or a rejected write is a failure. */
+export async function copyDiagnosticsToClipboard(
+  accounts: AccountSnapshot[],
+  language: Language,
+  onToast: (message: string) => void,
+): Promise<void> {
+  const summary = redactedDiagnostics(accounts, language);
+  const writeText = navigator.clipboard?.writeText;
+  if (!writeText) {
+    onToast(pick(copy.copy_failed_try_again, language));
+    return;
+  }
+  try {
+    await navigator.clipboard!.writeText(summary);
+    onToast(pick(copy.redacted_diagnostics_copied, language));
+  } catch {
+    onToast(pick(copy.copy_failed_try_again, language));
+  }
+}
+
 export function redactedDiagnostics(
   accounts: AccountSnapshot[],
   language: Language,
@@ -56,22 +75,8 @@ export function VaultCard({
   onOpenSettings,
   onToast,
 }: VaultCardProps) {
-  const copyDiagnostics = async () => {
-    const summary = redactedDiagnostics(accounts, language);
-    // F27: a missing clipboard API is a failure — `await undefined` used to
-    // report success. Rejected writeText fails the same way.
-    const writeText = navigator.clipboard?.writeText;
-    if (!writeText) {
-      onToast(pick(copy.copy_failed_try_again, language));
-      return;
-    }
-    try {
-      await navigator.clipboard!.writeText(summary);
-      onToast(pick(copy.redacted_diagnostics_copied, language));
-    } catch {
-      onToast(pick(copy.copy_failed_try_again, language));
-    }
-  };
+  const copyDiagnostics = () =>
+    copyDiagnosticsToClipboard(accounts, language, onToast);
 
   return (
     <section className="vault-card">

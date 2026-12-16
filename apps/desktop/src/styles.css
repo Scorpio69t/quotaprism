@@ -4675,3 +4675,124 @@ p {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- R4 settings (renderSettings, views.js:899-1063) ---------- */
+
+.settings-note {
+  margin: 0 0 10px;
+  font-size: var(--fs-aux);
+  color: var(--text-3);
+}
+
+.sr-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.slider {
+  width: 180px;
+  accent-color: var(--brand);
+}
+
+.threshold-val {
+  min-width: 40px;
+  font-family: var(--font-num);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-1);
+}
+
+.nav-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 10px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-3);
+}
+
+.settings-accounts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-account-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-inner);
+  background: var(--surface-2);
+}
+
+.settings-account-row .sa-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.settings-account-row .sa-info strong {
+  font-size: 12.5px;
+  color: var(--text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.settings-account-row .sa-info span {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-3);
+}
+
+.settings-accounts-actions {
+  padding: 12px 0 2px;
+}
+
+.about-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0 14px;
+}
+
+.about-mark {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-inner);
+  background: var(--brand-soft);
+  color: var(--brand);
+  display: grid;
+  place-items: center;
+}
+
+.about-hero h3 {
+  margin: 0;
+  font-family: var(--font-num);
+  font-size: 17px;
+  color: var(--text-1);
+}
+
+.about-hero p {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.about-version {
+  margin-left: auto;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  font-family: var(--font-num);
+  font-size: 11px;
+  color: var(--text-2);
+}

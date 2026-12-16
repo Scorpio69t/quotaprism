@@ -17,8 +17,22 @@ import {
 export type AccountStatus = "low" | "unknown" | "normal";
 export type QuotaView = "remaining" | "used";
 
-/** Matches the prototype low threshold (data.js accountMetrics, state.settings.lowThreshold). */
+/**
+ * Default low threshold (data.js accountMetrics, state.settings.lowThreshold).
+ * Only the default: the notifications slider threads a per-window-memory value
+ * through accountStatus() and every low indicator (R4-settings-full).
+ */
 export const LOW_THRESHOLD = 15;
+
+/** A window is low when its known remaining is at or below the threshold. */
+export function isLowWindow(
+  window: QuotaWindow,
+  threshold: number = LOW_THRESHOLD,
+): boolean {
+  return (
+    window.remainingPercent !== null && window.remainingPercent <= threshold
+  );
+}
 
 export function minRemainingPercent(account: AccountSnapshot): number | null {
   const known = account.snapshot.windows
@@ -45,10 +59,13 @@ export function maxUsedPercent(account: AccountSnapshot): number | null {
  *  ④ no windows and balanceSufficient === false → low
  *  ⑤ otherwise → normal
  */
-export function accountStatus(account: AccountSnapshot): AccountStatus {
+export function accountStatus(
+  account: AccountSnapshot,
+  threshold: number = LOW_THRESHOLD,
+): AccountStatus {
   const windows = account.snapshot.windows;
   const minRemaining = minRemainingPercent(account);
-  if (minRemaining !== null && minRemaining <= LOW_THRESHOLD) return "low";
+  if (minRemaining !== null && minRemaining <= threshold) return "low";
   if (windows.length > 0 && minRemaining === null) return "unknown";
   if (windows.length === 0 && account.snapshot.balances.length === 0)
     return "unknown";

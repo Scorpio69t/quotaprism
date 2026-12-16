@@ -26,6 +26,7 @@ type AccountListProps = {
     resets: string;
     updated: string;
   };
+  threshold: number;
   evidenceFor: (account: AccountSnapshot) => EvidenceStatus | undefined;
   markClassFor: (account: AccountSnapshot) => string;
   removable: boolean;
@@ -52,6 +53,7 @@ export function AccountList({
   language,
   view,
   strings,
+  threshold,
   evidenceFor,
   markClassFor,
   removable,
@@ -121,6 +123,7 @@ export function AccountList({
               view={view}
               language={language}
               strings={strings}
+              threshold={threshold}
               evidence={evidenceFor(account)}
               markClass={markClassFor(account)}
               removable={removable}

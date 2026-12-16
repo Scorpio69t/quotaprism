@@ -10,6 +10,8 @@ import {
 type StatusOverviewCardProps = {
   accounts: AccountSnapshot[];
   language: Language;
+  /** Window-memory low threshold (R4); defaults to the 15% default. */
+  threshold?: number;
 };
 
 const ORDER: AccountStatus[] = ["normal", "low", "unknown"];
@@ -23,6 +25,7 @@ const ORDER: AccountStatus[] = ["normal", "low", "unknown"];
 export function StatusOverviewCard({
   accounts,
   language,
+  threshold = LOW_THRESHOLD,
 }: StatusOverviewCardProps) {
   const counts: Record<AccountStatus, number> = {
     normal: 0,
@@ -30,7 +33,7 @@ export function StatusOverviewCard({
     unknown: 0,
   };
   for (const account of accounts) {
-    counts[accountStatus(account)] += 1;
+    counts[accountStatus(account, threshold)] += 1;
   }
   const total = Math.max(1, accounts.length);
 
@@ -38,7 +41,7 @@ export function StatusOverviewCard({
     <section className="card status-card">
       <div className="card-head">
         <h2>{pick(copy.status_overview, language)}</h2>
-        <span className="meta">{thresholdMeta(LOW_THRESHOLD, language)}</span>
+        <span className="meta">{thresholdMeta(threshold, language)}</span>
       </div>
       <div className="segbar" aria-hidden="true">
         {ORDER.filter((key) => counts[key] > 0).map((key) => (

@@ -16,6 +16,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 import { ipc } from "./ipc";
 import type { AccountSnapshot } from "./generated/types";
+import { copy } from "./i18n";
 
 vi.mock("./ipc", () => ({
   ipc: {
@@ -528,19 +529,21 @@ test("F32: kind-less tray balances fall back to the language-correct label", asy
   expect(within(panel).getByText("Balance USD 5.00")).toBeInTheDocument();
 });
 
-test("F34: planned settings sections render their description once", async () => {
+test("F34: every settings section renders its description exactly once", async () => {
   mount();
   await screen.findByText("Atlas", { selector: ".row-id strong" });
   fireEvent.click(railButton("Settings"));
-  fireEvent.click(
-    within(
-      screen.getByRole("navigation", { name: "Settings sections" }),
-    ).getByRole("button", { name: "Notifications" }),
-  );
+  const nav = screen.getByRole("navigation", { name: "Settings sections" });
+  for (const section of copy.settingsSections) {
+    fireEvent.click(
+      within(nav).getByRole("button", { name: section.label.en }),
+    );
+    expect(screen.getAllByText(section.desc.en)).toHaveLength(1);
+  }
+  // a Planned capability badges the row — it never renders a dead control
+  fireEvent.click(within(nav).getByRole("button", { name: "General" }));
   expect(screen.getByText("Planned")).toBeInTheDocument();
-  const desc =
-    "Alerts are driven only by fresh, successfully refreshed snapshots; unknown values never trigger alerts.";
-  expect(screen.getAllByText(desc)).toHaveLength(1);
+  expect(screen.queryByRole("switch")).not.toBeInTheDocument();
 });
 
 test("F35: the empty tray offers an actionable empty state", async () => {

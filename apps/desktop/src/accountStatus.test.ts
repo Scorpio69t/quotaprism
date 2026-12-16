@@ -4,6 +4,7 @@ import {
   accountStatus,
   balanceLabel,
   focusWindow,
+  isLowWindow,
   heroWindowRows,
   markClassFor,
   sourceLabel,
@@ -291,4 +292,28 @@ test("F32: balance labels fall back to the language-correct Balance word", () =>
   expect(balanceLabel("total", "en", "Balance")).toBe("Available balance");
   expect(balanceLabel("granted", "en", "Balance")).toBe("Granted balance");
   expect(balanceLabel("topped_up", "en", "Balance")).toBe("Topped-up balance");
+});
+
+test("R4: accountStatus takes the low threshold as a parameter", () => {
+  const at = (percent: number) =>
+    account([window({ remainingPercent: percent })]);
+  // 15% default regression
+  expect(accountStatus(at(20))).toBe("normal");
+  expect(accountStatus(at(15))).toBe("low");
+  expect(accountStatus(at(16))).toBe("normal");
+  // window-memory thresholds apply to the same chain, inclusive boundary (<=)
+  expect(accountStatus(at(20), 25)).toBe("low");
+  expect(accountStatus(at(20), 20)).toBe("low");
+  expect(accountStatus(at(20), 19)).toBe("normal");
+  expect(accountStatus(at(40), 40)).toBe("low");
+  expect(accountStatus(at(41), 40)).toBe("normal");
+});
+
+test("R4: isLowWindow shares the threshold semantics", () => {
+  expect(isLowWindow(window({ remainingPercent: 20 }), 25)).toBe(true);
+  expect(isLowWindow(window({ remainingPercent: 20 }), 20)).toBe(true);
+  expect(isLowWindow(window({ remainingPercent: 20 }), 19)).toBe(false);
+  expect(isLowWindow(window({ remainingPercent: null }), 25)).toBe(false);
+  expect(isLowWindow(window({ remainingPercent: 15 }))).toBe(true);
+  expect(isLowWindow(window({ remainingPercent: 16 }))).toBe(false);
 });

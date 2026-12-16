@@ -1885,13 +1885,15 @@ test("settings appearance cards and language choice apply immediately", async ()
   ).click();
   expect(document.documentElement).toHaveAttribute("data-theme", "light");
 
-  // unimplemented sections show Planned instead of dead controls
+  // R4: Planned capabilities badge the row instead of a dead control
+  // (launch at login needs OS authorization — nothing pretends to work)
   fireEvent.click(
     within(
       screen.getByRole("navigation", { name: "Settings sections" }),
-    ).getByRole("button", { name: "Notifications" }),
+    ).getByRole("button", { name: "General" }),
   );
   expect(screen.getByText("Planned")).toBeInTheDocument();
+  expect(screen.queryByRole("switch")).not.toBeInTheDocument();
 });
 
 test("tray alert count matches the row status pills including balance-only lows", async () => {
