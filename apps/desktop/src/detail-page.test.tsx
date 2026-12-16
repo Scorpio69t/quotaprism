@@ -349,15 +349,15 @@ test("balance account renders per-currency rows and the data notes", async () =>
   await openViaRowGo();
 
   // hero big amount + per-currency rows (independent, never summed)
-  expect(screen.getAllByText("CNY 49.5889")).toHaveLength(2);
+  expect(screen.getAllByText("¥49.5889")).toHaveLength(2);
   const rows = document.querySelectorAll(".balance-currency");
   expect(rows).toHaveLength(2);
   expect(rows[0].textContent).toContain("CNY");
   expect(rows[0].textContent).toContain("Granted balance");
-  expect(rows[0].textContent).toContain("CNY 10.00");
-  expect(rows[0].textContent).toContain("CNY 39.5889");
+  expect(rows[0].textContent).toContain("¥10.00");
+  expect(rows[0].textContent).toContain("¥39.5889");
   expect(rows[1].textContent).toContain("USD");
-  expect(rows[1].textContent).toContain("USD 0.00123456");
+  expect(rows[1].textContent).toContain("$0.00123456");
   // the kind-less split falls back to the language-correct Balance word
   expect(rows[1].textContent).toContain("Balance");
   expect(rows[1].textContent).toContain("—");

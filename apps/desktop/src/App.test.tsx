@@ -110,7 +110,7 @@ test("shows unknown quotas separately from zero and displays balance without a p
   render(<App />);
   expect(await screen.findByText("0%")).toBeInTheDocument();
   expect(screen.getByText("Remaining amount unavailable")).toBeInTheDocument();
-  expect(screen.getByText("USD 24.50")).toBeInTheDocument();
+  expect(screen.getByText("$24.50")).toBeInTheDocument();
   expect(screen.getAllByRole("progressbar")).toHaveLength(1);
 });
 
@@ -246,7 +246,7 @@ test("switches quota view without inventing used values, sorts known limits firs
   ).toBeInTheDocument();
   expect(screen.getByText("9007199254740993 tokens")).toBeInTheDocument();
   expect(screen.queryByText("55%")).not.toBeInTheDocument();
-  expect(screen.getByText("USD 24.50")).toBeInTheDocument();
+  expect(screen.getByText("$24.50")).toBeInTheDocument();
 
   fireEvent.change(screen.getByRole("combobox", { name: "Sort accounts" }), {
     target: { value: "lowest" },
@@ -611,8 +611,10 @@ test("shows DeepSeek balances by type and currency without inventing a quota", a
   expect(within(card).getAllByText("Available balance")).toHaveLength(2);
   expect(within(card).getAllByText("Granted balance")).toHaveLength(2);
   expect(within(card).getByText("Topped-up balance")).toBeVisible();
-  expect(within(card).getByText("USD 0.00123456789012345678")).toBeVisible();
-  expect(within(card).getByText("USD Not reported")).toBeVisible();
+  expect(within(card).getByText("$0.00123456789012345678")).toBeVisible();
+  expect(
+    within(card).getByText("Not reported", { selector: "strong" }),
+  ).toBeVisible();
   expect(
     within(card).getByText("Balance insufficient for API calls"),
   ).toBeVisible();
@@ -626,7 +628,9 @@ test("shows DeepSeek balances by type and currency without inventing a quota", a
   expect(within(zhCard).getAllByText("赠送余额")).toHaveLength(2);
   expect(within(zhCard).getByText("充值余额")).toBeVisible();
   expect(within(zhCard).getByText("余额不足以调用 API")).toBeVisible();
-  expect(within(zhCard).getByText("USD 未报告")).toBeVisible();
+  expect(
+    within(zhCard).getByText("未报告", { selector: "strong" }),
+  ).toBeVisible();
 });
 
 test("reports an empty DeepSeek balance response without displaying zero", async () => {
@@ -959,7 +963,7 @@ test("vault copy-diagnostics copies only a redacted summary and toasts", async (
   ).toBeInTheDocument();
   expect(writeText).toHaveBeenCalledTimes(1);
   const copied = writeText.mock.calls[0][0] as string;
-  expect(copied).toContain("v0.1.0-dev");
+  expect(copied).toContain("0.1.0");
   expect(copied).toContain("accounts: 3");
   // redacted: no credentials, auth headers or raw responses
   expect(copied).not.toMatch(/api[- ]?key|authorization|bearer|secret|sk-/i);
@@ -1817,9 +1821,7 @@ test("tray panel rows expand with source details, balances and the low line", as
   ).toBeInTheDocument();
   expect(within(panel).getByText("USD")).toBeInTheDocument();
   expect(
-    within(panel).getByText(
-      "Granted balance USD 10.00 · Topped-up balance USD 5.00",
-    ),
+    within(panel).getByText("Granted balance $10.00 · Topped-up balance $5.00"),
   ).toBeInTheDocument();
   // low quota hint row
   expect(

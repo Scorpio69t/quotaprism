@@ -299,7 +299,7 @@ test("privacy and about show real information only, and zh renders every label",
   ).toBeInTheDocument();
 
   fireEvent.click(sectionButton("About"));
-  expect(screen.getAllByText("v0.1.0-dev").length).toBeGreaterThanOrEqual(1);
+  expect(screen.getAllByText("0.1.0").length).toBeGreaterThanOrEqual(1);
   // no build metadata channel exists — the value is honestly unknown
   expect(screen.getByText("Build info")).toBeInTheDocument();
   expect(screen.getByText("Unknown")).toBeInTheDocument();

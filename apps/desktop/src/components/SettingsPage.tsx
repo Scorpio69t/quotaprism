@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  Check,
   ChevronRight,
   Copy,
   Gauge,
@@ -211,36 +212,72 @@ export function SettingsPage({
           )}
 
           {currentSection.id === "appearance" && (
-            <div
-              className="theme-cards"
-              role="radiogroup"
-              aria-label={pick(copy.themeLabel, language)}
-            >
-              {(["dark", "light", "system"] as const).map((option) => (
-                <label className="theme-card" key={option}>
-                  <input
-                    type="radio"
-                    name="settings-theme"
-                    checked={theme === option}
-                    onChange={() => onThemeChange(option)}
-                  />
-                  <span
-                    className={`theme-preview tp-${option}`}
-                    aria-hidden="true"
-                  />
-                  <span>
-                    {pick(
-                      option === "dark"
-                        ? copy.themeDark
-                        : option === "light"
-                          ? copy.themeLight
-                          : copy.themeSystem,
-                      language,
-                    )}
-                  </span>
-                </label>
-              ))}
-            </div>
+            <>
+              <div
+                className="theme-tiles"
+                role="radiogroup"
+                aria-label={pick(copy.themeLabel, language)}
+              >
+                {(["dark", "light", "system"] as const).map((option) => {
+                  const label =
+                    option === "dark"
+                      ? copy.themeDark
+                      : option === "light"
+                        ? copy.themeLight
+                        : copy.themeSystem;
+                  const desc =
+                    option === "dark"
+                      ? copy.themeDarkDesc
+                      : option === "light"
+                        ? copy.themeLightDesc
+                        : copy.themeSystemDesc;
+                  const sw =
+                    option === "dark"
+                      ? "sw-dark"
+                      : option === "light"
+                        ? "sw-light"
+                        : "sw-system";
+                  return (
+                    <div className="theme-tile" key={option}>
+                      <label className="tt-label">
+                        <input
+                          type="radio"
+                          name="settings-theme"
+                          checked={theme === option}
+                          onChange={() => onThemeChange(option)}
+                        />
+                        <span
+                          className={`theme-swatch ${sw}`}
+                          aria-hidden="true"
+                        >
+                          <span className="ts-side" />
+                          <span className="ts-main">
+                            <span className="ts-bar" />
+                            <span className="ts-card" />
+                          </span>
+                        </span>
+                        <span className="tt-text">
+                          <strong>{pick(label, language)}</strong>
+                        </span>
+                        <span className="tt-check" aria-hidden="true">
+                          <Check size={12} />
+                        </span>
+                      </label>
+                      <span className="tt-desc">{pick(desc, language)}</span>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="setting-row">
+                <div className="sr-text">
+                  <strong>{pick(copy.materialLanguage, language)}</strong>
+                  <span>{pick(copy.materialDesc, language)}</span>
+                </div>
+                <div className="sr-control">
+                  <span className="chip brand">Electron Blue</span>
+                </div>
+              </div>
+            </>
           )}
 
           {currentSection.id === "accounts" && (

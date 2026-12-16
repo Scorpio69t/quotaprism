@@ -526,7 +526,7 @@ test("F32: kind-less tray balances fall back to the language-correct label", asy
   await screen.findByText("Atlas", { selector: ".row-id strong" });
   fireEvent.click(railButton("Tray panel"));
   const panel = screen.getByLabelText("Tray quick panel");
-  expect(within(panel).getByText("Balance USD 5.00")).toBeInTheDocument();
+  expect(within(panel).getByText("Balance $5.00")).toBeInTheDocument();
 });
 
 test("F34: every settings section renders its description exactly once", async () => {

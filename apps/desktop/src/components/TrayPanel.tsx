@@ -26,6 +26,7 @@ import {
   copy,
   intervalLabel,
   localeFor,
+  moneyText,
   pick,
   trayEmptyBody,
   type Language,
@@ -68,9 +69,9 @@ function formatTime(value: string, language: Language): string {
 }
 
 function amountText(balance: Balance, language: Language): string {
-  return `${balance.currency} ${
-    balance.amount ?? pick(copy.notReported, language)
-  }`;
+  return balance.amount == null
+    ? pick(copy.notReported, language)
+    : moneyText(balance.amount, balance.currency);
 }
 
 /** balanceRows: one total line per currency + one aggregate splits line (views.js:1093-1108). */
@@ -234,9 +235,9 @@ function TrayRow({
         </div>
         <div className="tad-row">
           <span>{pick(copy.lastUpdated, language)}</span>
-          <span>
+          <span title={updatedAt ? formatTime(updatedAt, language) : undefined}>
             {updatedAt
-              ? formatTime(updatedAt, language)
+              ? agoLabel(updatedAt, language)
               : pick(copy.notReported, language)}
           </span>
         </div>

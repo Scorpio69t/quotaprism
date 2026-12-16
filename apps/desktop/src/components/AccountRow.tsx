@@ -3,6 +3,7 @@ import { ChevronRight, Clock, Trash } from "lucide-react";
 import type { AccountSnapshot, QuotaWindow } from "../generated/types";
 import { ipc } from "../ipc";
 import {
+  moneyText,
   agoLabel,
   copy,
   localeFor,
@@ -316,10 +317,16 @@ export function AccountRow({
               <span>
                 {balanceLabel(balance.kind, language, strings.balance)}
               </span>
-              <strong>
-                {balance.currency}{" "}
-                {balance.amount ?? pick(copy.notReported, language)}
-              </strong>
+              <span className="balance-val">
+                <strong>
+                  {balance.amount == null
+                    ? pick(copy.notReported, language)
+                    : moneyText(balance.amount, balance.currency)}
+                </strong>
+                {balance.amount != null && (
+                  <small className="cur">{balance.currency}</small>
+                )}
+              </span>
             </div>
           ))}
         </div>

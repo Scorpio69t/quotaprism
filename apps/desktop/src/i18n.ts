@@ -142,6 +142,17 @@ export const copy = {
   themeDark: { zh: "深色", en: "Dark" },
   themeLight: { zh: "浅色", en: "Light" },
   themeSystem: { zh: "跟随系统", en: "System" },
+  themeDarkDesc: {
+    zh: "OLED 黑 + 电光蓝焦点",
+    en: "OLED black + electric blue focus",
+  },
+  themeLightDesc: { zh: "纸灰白 + 墨色文字", en: "Paper gray + ink text" },
+  themeSystemDesc: { zh: "随系统明暗自动切换", en: "Follow OS appearance" },
+  materialLanguage: { zh: "质感语言", en: "Material language" },
+  materialDesc: {
+    zh: "OLED 深黑壳、单一电光蓝焦点卡、Bahnschrift 数字、点阵计量。",
+    en: "OLED black shell, a single electric-blue focal card, Bahnschrift numerals, dot-matrix meters.",
+  },
   plannedBadge: { zh: "Planned", en: "Planned" },
 
   // ---- consolidated UI copy (S6) ----
@@ -922,8 +933,14 @@ export function evidenceText(
 }
 
 /** Detail hero big amount for balance accounts: "CNY 49.5889" (unknown = —). */
+export function currencySymbol(currency: string): string {
+  if (currency === "CNY") return "¥";
+  if (currency === "USD") return "$";
+  return `${currency} `;
+}
+
 export function moneyText(amount: string | null, currency: string): string {
-  return amount === null ? "—" : `${currency} ${amount}`;
+  return amount === null ? "—" : `${currencySymbol(currency)}${amount}`;
 }
 
 /* ---------- R3-connect-v3: provider picker data (views.js:747-771) ---------- */
