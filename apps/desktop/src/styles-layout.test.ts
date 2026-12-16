@@ -285,13 +285,63 @@ test("R3: connect/detail side columns narrow to 300px at <=1240px and stack at <
     expect(effectiveDisplay(rules, 900)).toBe("1fr");
   }
 });
+
+test("R2: the detail top bar groups back + title at the left", () => {
+  const group = parseDeclarations(blocks.get(".topbar-left") ?? "");
+  expect(group.get("display")).toBe("flex");
+  expect(group.get("gap")).toBe("12px");
+});
+
+/** CSS specificity of a class/element selector; :where() contributes nothing. */
+function selectorSpecificity(selector: string): number {
+  const light = selector.replace(/:where\([^()]*\)/g, "");
+  const ids = (light.match(/#/g) ?? []).length;
+  const classes = (light.match(/\./g) ?? []).length;
+  const elements = (light.match(/[a-zA-Z][a-zA-Z0-9-]*/g) ?? []).length;
+  return ids * 100 + classes * 10 + elements;
+}
+
+test("R2: colour chip variants outrank the detail-note chip rule", () => {
+  // the note chip rule must stay at (0,1,0) via :where(), so .chip.green /
+  // .chip.amber win by specificity — never by source order (R1/R2 cascade
+  // lesson: .detail-note .chip used to clobber the green balance chip amber)
+  const noteRule = ".detail-note :where(.chip)";
+  expect(
+    blocks.has(noteRule),
+    "note chip rule must wrap .chip in :where()",
+  ).toBe(true);
+  const green = parseDeclarations(blocks.get(".chip.green") ?? "");
+  expect(green.get("background")).toBe("var(--green-soft)");
+  expect(green.get("color")).toBe("var(--green-text)");
+  expect(selectorSpecificity(".chip.green")).toBeGreaterThan(
+    selectorSpecificity(noteRule),
+  );
+  expect(selectorSpecificity(".chip.amber")).toBeGreaterThan(
+    selectorSpecificity(noteRule),
+  );
+});
+
 test("R5: meter bars grow transform-only with no layout jitter", () => {
   const fill = parseDeclarations(blocks.get(".meter-fill") ?? "");
   expect(fill.get("transform-origin")).toBe("left center");
   // growth is gsap scaleX on the fill — height/min-width are static sizing
+  expect(fill.has("width")).toBe(false);
   expect(fill.has("transition")).toBe(false);
+});
+
 test("R5: press feedback stays an instant CSS scale", () => {
   const active = parseDeclarations(blocks.get(".btn:active") ?? "");
   expect(active.get("transform")).toBe("scale(0.97)");
   expect(active.has("transition")).toBe(false);
+});
+
 test("R5: the toast is driven by the motion entry alone", () => {
+  // CSS keyframes win the cascade over GSAP inline styles (Cascading 4) and
+  // used to silently replace the unified toastIn/toastOut tweens
+  const toast = parseDeclarations(blocks.get(".toast") ?? "");
+  expect(toast.has("animation")).toBe(false);
+  const out = parseDeclarations(blocks.get(".toast--out") ?? "");
+  expect(out.has("animation")).toBe(false);
+  expect(appCss).not.toMatch(/@keyframes\s+toast-in/);
+  expect(appCss).not.toMatch(/@keyframes\s+toast-out/);
+});

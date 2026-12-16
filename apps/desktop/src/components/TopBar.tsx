@@ -75,6 +75,7 @@ export function TopBar({
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const refreshRef = useRef<HTMLButtonElement | null>(null);
   // R5: the refresh glyph spins while a refresh is in flight
+  useEffect(() => {
     if (refreshInFlight) spin(refreshRef.current?.querySelector("svg"));
     else killSpins();
     return () => killSpins();
@@ -95,7 +96,47 @@ export function TopBar({
 
   return (
     <header className="topbar">
+      {/* back + title hug the left together (detail previews group them; a
+          bare 3-child space-between row would float the title to the center) */}
+      <div className="topbar-left">
+        {detail && (
+          <button
+            type="button"
+            className="topbar-back"
+            aria-label={pick(copy.back, language)}
+            title={pick(copy.back, language)}
+            onClick={onBack}
+          >
+            <ArrowLeft size={17} aria-hidden="true" />
+          </button>
+        )}
+        <div className="topbar-title">
+          <h1>{title}</h1>
+          <div className="topbar-sub">
+            {/* detail mode keeps only the identity context (preview layout) */}
+            {!detail && (
+              <nav
+                className="breadcrumb"
+                aria-label={pick(copy.breadcrumb, language)}
+              >
+                {pick(copy.workspace, language)}{" "}
+                <span aria-hidden="true">/</span> <strong>{title}</strong>
+              </nav>
+            )}
+            <span className="topbar-context">
+              {detail
+                ? `${detail.name} · ${detail.alias}`
+                : pick(shellContexts[view], language)}
             </span>
+            {hasDemo && !detail && (
+              <span className="chip">
+                <Sparkles size={11} aria-hidden="true" />
+                {hasReal
+                  ? pick(copy.includes_demo, language)
+                  : pick(copy.demo_mode, language)}
+              </span>
+            )}
+          </div>
         </div>
       </div>
       {detail ? (

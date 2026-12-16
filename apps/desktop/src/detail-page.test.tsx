@@ -201,6 +201,19 @@ async function openViaRowGo() {
   await screen.findByRole("heading", { name: "Account detail" });
 }
 
+test("detail top bar groups the back button with the title (preview layout)", async () => {
+  // detail-*.png keep back + title at the left; a bare 3-child space-between
+  // topbar floats the title to the center
+  vi.mocked(ipc.getAccount).mockResolvedValue(atlasDetail);
+  mount([account("account-1", "Atlas", "First", { snapshot: atlasSnapshot })]);
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
+  await openViaRowGo();
+  const group = document.querySelector(".topbar-left");
+  expect(group).not.toBeNull();
+  expect(group?.querySelector(".topbar-back")).not.toBeNull();
+  expect(group?.querySelector("h1")).toHaveTextContent("Account detail");
+});
+
 test("detail page renders hero, window details, source & freshness and actions", async () => {
   vi.mocked(ipc.getAccount).mockResolvedValue(atlasDetail);
   mount([account("account-1", "Atlas", "First", { snapshot: atlasSnapshot })]);
@@ -285,6 +298,44 @@ test("detail page renders hero, window details, source & freshness and actions",
   expect(
     within(side as HTMLElement).getByRole("button", { name: "Remove account" }),
   ).toBeInTheDocument();
+});
+
+test("the balance chip rides the identity row with its green semantics", async () => {
+  // prototype views.js:631-646: chip green + check in .detail-head (top-right),
+  // never inside .detail-note
+  vi.mocked(ipc.getAccount).mockResolvedValue(deepseekDetail);
+  mount([
+    account("account-2", "DeepSeek", "Personal", {
+      snapshot: deepseekDetail.snapshot!,
+    }),
+  ]);
+  await screen.findByText("DeepSeek", { selector: ".row-id strong" });
+  await openViaRowGo();
+  const chip = document.querySelector(".detail-head .chip.green");
+  expect(chip).not.toBeNull();
+  expect(chip).toHaveTextContent("Funds available");
+  expect(chip?.querySelector("svg")).not.toBeNull();
+  expect(document.querySelector(".detail-note .chip")).toBeNull();
+});
+
+test("an insufficient balance shows the amber chip in the identity row", async () => {
+  const detail: AccountDetail = {
+    ...deepseekDetail,
+    snapshot: { ...deepseekDetail.snapshot!, balanceSufficient: false },
+  };
+  vi.mocked(ipc.getAccount).mockResolvedValue(detail);
+  mount([
+    account("account-2", "DeepSeek", "Personal", {
+      snapshot: detail.snapshot!,
+    }),
+  ]);
+  await screen.findByText("DeepSeek", { selector: ".row-id strong" });
+  await openViaRowGo();
+  const chip = document.querySelector(".detail-head .chip.amber");
+  expect(chip).not.toBeNull();
+  expect(chip).toHaveTextContent("Insufficient");
+  expect(document.querySelector(".detail-head .chip.green")).toBeNull();
+  expect(document.querySelector(".detail-note .chip")).toBeNull();
 });
 
 test("balance account renders per-currency rows and the data notes", async () => {

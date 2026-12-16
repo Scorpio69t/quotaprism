@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Check,
   Clock,
   Database,
   Info,
@@ -391,6 +392,20 @@ export function AccountDetailPage({
     </span>
   );
 
+  // prototype views.js:631-646 — the balance chip rides the identity row's
+  // top-right (.detail-head is space-between), never inside the note
+  const balanceChip =
+    snapshot?.balanceSufficient === true ? (
+      <span className="chip green">
+        <Check size={11} aria-hidden="true" />
+        {pick(copy.fundsAvailable, language)}
+      </span>
+    ) : snapshot?.balanceSufficient === false ? (
+      <span className="chip amber">
+        {pick(copy.balanceInsufficientValue, language)}
+      </span>
+    ) : null;
+
   const identityHead = (
     <div className="detail-head">
       <div className="detail-id">
@@ -419,6 +434,7 @@ export function AccountDetailPage({
           </div>
         </div>
       </div>
+      {balanceChip}
     </div>
   );
 

@@ -833,6 +833,14 @@ svg {
   flex-wrap: wrap;
 }
 
+.topbar-left {
+  /* detail mode groups back + title at the left (preview/detail-*.png);
+     keeps .topbar's space-between from floating the title to the center */
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
 
 .topbar-title {
   display: flex;
@@ -4240,7 +4248,10 @@ p {
   margin-top: 2px;
 }
 
-.detail-note .chip {
+/* :where() keeps this at specificity (0,1,0) so colour variants
+   (.chip.green/.chip.amber/.chip.red) stay authoritative regardless of source
+   order — the plain chip here is the low-quota warning chip */
+.detail-note :where(.chip) {
   background: rgba(0, 0, 0, 0.28);
   color: #ffe2a8;
   border-color: rgba(255, 226, 168, 0.25);
