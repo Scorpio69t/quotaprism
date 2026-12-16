@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { toastIn, toastOut } from "../motion";
 
 export type ToastItem = {
   id: number;
@@ -23,11 +24,15 @@ function ToastEntry({
   onDismiss: (id: number) => void;
 }) {
   const [leaving, setLeaving] = useState(false);
+  const entryRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    const fadeTimer = setTimeout(
-      () => setLeaving(true),
-      TOAST_MS - TOAST_FADE_MS,
-    );
+    toastIn(entryRef.current);
+  }, []);
+  useEffect(() => {
+    const fadeTimer = setTimeout(() => {
+      toastOut(entryRef.current);
+      setLeaving(true);
+    }, TOAST_MS - TOAST_FADE_MS);
     const removeTimer = setTimeout(() => onDismiss(item.id), TOAST_MS);
     return () => {
       clearTimeout(fadeTimer);
@@ -37,6 +42,7 @@ function ToastEntry({
 
   return (
     <div
+      ref={entryRef}
       className={leaving ? "toast toast--out" : "toast"}
       role="status"
       aria-live="polite"

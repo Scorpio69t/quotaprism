@@ -103,7 +103,7 @@ export function SettingsPage({
     copy.settingsSections[0];
 
   return (
-    <div className="settings-layout">
+    <div className="settings-layout" data-enter>
       <nav
         className="settings-nav"
         aria-label={pick(copy.settingsNavLabel, language)}

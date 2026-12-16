@@ -6,6 +6,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
+import { popoverIn } from "../motion";
 
 type PopoverProps = {
   /** Accessible name for the popover dialog. */
@@ -34,9 +35,21 @@ export function Popover({
   children,
 }: PopoverProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  // fresh callback without re-running the open effect: callers may pass inline
+  // arrows, and re-running would replay the entrance tween on every parent
+  // render (R5 review: typing in the search field re-ran popoverIn per key)
+  const onOpenChangeRef = useRef(onOpenChange);
+  useEffect(() => {
+    onOpenChangeRef.current = onOpenChange;
+  }, [onOpenChange]);
 
   useEffect(() => {
     if (!open) return;
+    // R5: popover scales in from its trigger — once per open transition
+    popoverIn(
+      wrapRef.current?.querySelector(".popover"),
+      wrapRef.current?.querySelector("[data-popover-trigger]"),
+    );
     const focusTrigger = () => {
       wrapRef.current
         ?.querySelector<HTMLElement>("[data-popover-trigger]")
@@ -49,13 +62,13 @@ export function Popover({
         event.target instanceof Node &&
         !wrap.contains(event.target)
       ) {
-        onOpenChange(false);
+        onOpenChangeRef.current(false);
       }
     };
     const onDocumentKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.stopPropagation();
-      onOpenChange(false);
+      onOpenChangeRef.current(false);
       focusTrigger();
     };
     document.addEventListener("mousedown", onDocumentPointer);
@@ -64,7 +77,7 @@ export function Popover({
       document.removeEventListener("mousedown", onDocumentPointer);
       document.removeEventListener("keydown", onDocumentKey);
     };
-  }, [open, onOpenChange]);
+  }, [open]);
 
   if (!isValidElement(trigger)) return null;
 

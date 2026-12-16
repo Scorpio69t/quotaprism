@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   ChevronRight,
@@ -30,6 +30,7 @@ import {
   trayEmptyBody,
   type Language,
 } from "../i18n";
+import { killSpins, spin } from "../motion";
 
 export type AccountSort = "default" | "lowest";
 
@@ -281,6 +282,12 @@ export function TrayPanel({
     remaining: null,
     used: null,
   });
+  const refreshRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (refreshInFlight) spin(refreshRef.current?.querySelector("svg"));
+    else killSpins();
+    return () => killSpins();
+  }, [refreshInFlight]);
   const switchTab = (next: QuotaView) => {
     onViewChange(next);
     tabRefs.current[next]?.focus();
@@ -296,7 +303,11 @@ export function TrayPanel({
   };
 
   return (
-    <section className="tray-panel" aria-label={pick(copy.trayPanel, language)}>
+    <section
+      className="tray-panel"
+      data-enter
+      aria-label={pick(copy.trayPanel, language)}
+    >
       <div className="tray-head">
         <div className="tray-brand-row">
           <Gauge size={18} aria-hidden="true" />
@@ -306,6 +317,7 @@ export function TrayPanel({
             <button
               type="button"
               className="icon-btn"
+              ref={refreshRef}
               aria-label={pick(copy.refreshAll, language)}
               disabled={refreshInFlight}
               onClick={onRefresh}

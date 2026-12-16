@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import { modalIn } from "../motion";
 
 const FOCUSABLE =
   'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
@@ -40,6 +41,8 @@ export function Modal({
         ? document.activeElement
         : null;
     const card = cardRef.current;
+    // R5: scrim fades in, the card scales .94 → 1
+    modalIn(card?.parentElement?.querySelector(".modal-scrim"), card);
     const focusables = () =>
       Array.from(card?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter(
         (element) => !element.hasAttribute("disabled"),

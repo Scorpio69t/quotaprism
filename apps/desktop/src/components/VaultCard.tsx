@@ -79,7 +79,7 @@ export function VaultCard({
     copyDiagnosticsToClipboard(accounts, language, onToast);
 
   return (
-    <section className="vault-card">
+    <section className="vault-card" data-enter>
       <div className="vault-top">
         <div className="vault-brand">
           <Gauge size={20} aria-hidden="true" />

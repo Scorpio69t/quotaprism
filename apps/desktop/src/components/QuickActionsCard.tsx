@@ -21,7 +21,7 @@ export function QuickActionsCard({
   onOpenSettings,
 }: QuickActionsCardProps) {
   return (
-    <section className="card quick-card">
+    <section className="card quick-card" data-enter>
       <div className="card-head">
         <h2>{pick(copy.quick_actions, language)}</h2>
       </div>

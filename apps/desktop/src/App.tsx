@@ -48,6 +48,7 @@ import { Banner, bannerToneFor } from "./components/Banner";
 import { Skeleton } from "./components/Skeleton";
 import { TrayPanel } from "./components/TrayPanel";
 import { SettingsPage } from "./components/SettingsPage";
+import { enter, themeFade } from "./motion";
 import { AccountDetailPage } from "./components/AccountDetailPage";
 
 const panel = new URLSearchParams(window.location.search).has("panel");
@@ -289,7 +290,7 @@ function OverviewBody({
 }: OverviewBodyProps) {
   const mainContent = (
     <>
-      <div className="page-heading">
+      <div className="page-heading" data-enter>
         <div>
           <div className="eyebrow">
             <span className="status-dot" />{" "}
@@ -525,6 +526,8 @@ export function App() {
     null,
   );
   const deepSeekTrigger = useRef<HTMLButtonElement>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const themeInit = useRef(true);
   const openRouterTrigger = useRef<HTMLButtonElement>(null);
   const [quotaView, setQuotaView] = useState<QuotaView>("remaining");
   const [accountSort, setAccountSort] = useState<AccountSort>("default");
@@ -534,6 +537,20 @@ export function App() {
     null,
   );
   const t = rowCopy[language];
+
+  // R5: route-enter cascade (skipped wholesale under reduced motion)
+  useEffect(() => {
+    enter(contentRef.current);
+  }, [view, detailAccountId, loading]);
+
+  // R5: theme cross-fade so light/dark never flashes (first paint skips)
+  useEffect(() => {
+    if (themeInit.current) {
+      themeInit.current = false;
+      return;
+    }
+    themeFade();
+  }, [theme]);
 
   useEffect(() => {
     const media = window.matchMedia?.("(prefers-color-scheme: light)");
@@ -912,7 +929,7 @@ export function App() {
               onAddAccount={() => openConnect(null)}
             />
             <main className="content">
-              <div className="content-scroll">
+              <div className="content-scroll" ref={contentRef}>
                 {view === "account/detail" &&
                   (detailAccountId ? (
                     <AccountDetailPage

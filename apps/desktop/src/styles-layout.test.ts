@@ -285,3 +285,13 @@ test("R3: connect/detail side columns narrow to 300px at <=1240px and stack at <
     expect(effectiveDisplay(rules, 900)).toBe("1fr");
   }
 });
+test("R5: meter bars grow transform-only with no layout jitter", () => {
+  const fill = parseDeclarations(blocks.get(".meter-fill") ?? "");
+  expect(fill.get("transform-origin")).toBe("left center");
+  // growth is gsap scaleX on the fill — height/min-width are static sizing
+  expect(fill.has("transition")).toBe(false);
+test("R5: press feedback stays an instant CSS scale", () => {
+  const active = parseDeclarations(blocks.get(".btn:active") ?? "");
+  expect(active.get("transform")).toBe("scale(0.97)");
+  expect(active.has("transition")).toBe(false);
+test("R5: the toast is driven by the motion entry alone", () => {

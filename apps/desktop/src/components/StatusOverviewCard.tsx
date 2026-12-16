@@ -38,7 +38,7 @@ export function StatusOverviewCard({
   const total = Math.max(1, accounts.length);
 
   return (
-    <section className="card status-card">
+    <section className="card status-card" data-enter>
       <div className="card-head">
         <h2>{pick(copy.status_overview, language)}</h2>
         <span className="meta">{thresholdMeta(threshold, language)}</span>

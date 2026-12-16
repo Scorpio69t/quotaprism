@@ -93,7 +93,11 @@ export function HeroCard({
   });
 
   return (
-    <section className="hero" aria-label={pick(copy.quota_focus, language)}>
+    <section
+      className="hero"
+      data-enter
+      aria-label={pick(copy.quota_focus, language)}
+    >
       <div className="hero-head">
         <div className="kicker">
           {pick(copy.quota_focus, language)}
@@ -176,7 +180,12 @@ export function HeroCard({
                 <>
                   {/* split spans keep "12%" out of exact text matching (rows own those) */}
                   <div className="hero-number num">
-                    <span className="hero-val">{Math.round(focus.value)}</span>
+                    <span
+                      className="hero-val"
+                      data-count={Math.round(focus.value)}
+                    >
+                      {Math.round(focus.value)}
+                    </span>
                     <span className="pct">%</span>
                   </div>
                   <div className="hero-meta">

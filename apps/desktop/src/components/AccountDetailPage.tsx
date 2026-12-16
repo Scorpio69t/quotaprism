@@ -502,7 +502,12 @@ export function AccountDetailPage({
                   "—"
                 ) : (
                   <>
-                    <span className="detail-val">{Math.round(percent)}</span>
+                    <span
+                      className="detail-val"
+                      data-count={Math.round(percent)}
+                    >
+                      {Math.round(percent)}
+                    </span>
                     <span className="pct">%</span>
                   </>
                 )}
@@ -582,20 +587,6 @@ export function AccountDetailPage({
                 : pick(copy.balance, language)}
             </strong>
             <span>{pick(copy.balancesApartFromQuota, language)}</span>
-            {snapshot?.balanceSufficient === true && (
-              <div className="chips">
-                <span className="chip green">
-                  {pick(copy.fundsAvailable, language)}
-                </span>
-              </div>
-            )}
-            {snapshot?.balanceSufficient === false && (
-              <div className="chips">
-                <span className="chip">
-                  {pick(copy.balanceInsufficientValue, language)}
-                </span>
-              </div>
-            )}
           </div>
         </div>
         <div className="balance-pairs">
@@ -651,11 +642,11 @@ export function AccountDetailPage({
     <>
       <div className="detail-grid">
         <div className="detail-main">
-          <section className="card detail-hero">
+          <section className="card detail-hero" data-enter>
             {windows.length > 0 ? heroWindows : heroBalances}
           </section>
           {windows.length > 0 ? (
-            <section className="card panel-card">
+            <section className="card panel-card" data-enter>
               <div className="panel-title">
                 <h3>{pick(copy.windowDetails, language)}</h3>
                 <span className="meta">
@@ -754,7 +745,7 @@ export function AccountDetailPage({
               </div>
             </section>
           ) : (
-            <section className="card panel-card">
+            <section className="card panel-card" data-enter>
               <div className="panel-title">
                 <h3>{pick(copy.dataNotes, language)}</h3>
               </div>
@@ -791,7 +782,7 @@ export function AccountDetailPage({
           )}
         </div>
         <aside className="detail-side">
-          <section className="card panel-card">
+          <section className="card panel-card" data-enter>
             <div className="panel-title">
               <h3>{pick(copy.sourceFreshness, language)}</h3>
             </div>
@@ -870,7 +861,7 @@ export function AccountDetailPage({
               </div>
             </div>
           </section>
-          <section className="card panel-card">
+          <section className="card panel-card" data-enter>
             <div className="panel-title">
               <h3>{pick(copy.accountActions, language)}</h3>
             </div>

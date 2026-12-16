@@ -139,6 +139,7 @@ export function AccountRow({
     <article
       className={status === "low" ? "account-row is-low" : "account-row"}
       id={`account-${account.accountId}`}
+      data-enter
     >
       <div className="row-head">
         <button

@@ -833,6 +833,7 @@ svg {
   flex-wrap: wrap;
 }
 
+
 .topbar-title {
   display: flex;
   align-items: baseline;
@@ -3071,33 +3072,9 @@ p {
   font-weight: 500;
   color: var(--text-1);
   white-space: nowrap;
-  animation: toast-in 0.22s var(--ease) both;
-}
-
-.toast--out {
-  animation: toast-out 0.2s ease both;
-}
-
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes toast-out {
-  from {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(8px);
-  }
+  /* R5: entrance/exit run through motion.toastIn/toastOut only — CSS
+     keyframes here would win the cascade over GSAP's inline styles and
+     silently replace the unified 16px/0.3s and 8px/0.2s tweens */
 }
 
 /* ---------- S5: five-state layer, tray panel v3, settings controls ---------- */
@@ -4290,6 +4267,7 @@ p {
     display: none;
   }
 }
+
 /* ---------- Connect page v3 (R3-connect-v3, prototype app.css:2380-2800) ---------- */
 
 .connect-grid {
