@@ -22,6 +22,8 @@ vi.mock("./ipc", () => ({
     listAccounts: vi.fn(),
     listProviders: vi.fn(),
     removeAccount: vi.fn(),
+    loadDemo: vi.fn(),
+    removeDemo: vi.fn(),
     refresh: vi.fn(),
     hidePanel: vi.fn().mockResolvedValue(undefined),
     showDashboard: vi.fn(),

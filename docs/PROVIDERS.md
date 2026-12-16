@@ -5,7 +5,7 @@
 
 | Provider | 目标能力 | 调研线索 | 优先级 | 状态 |
 |---|---|---|---|---|
-| Demo | 模拟窗口及余额 | 本地内存，无网络或凭据；名称和数值为虚构示例 | M0 | 实现（非真实 Provider） |
+| Demo | 模拟窗口及余额 | 本地内存，无网络或凭据；名称和数值为虚构示例；仅用户显式加载时进入本次会话 | M0 | 实现（非真实 Provider；不随启动/刷新注入，重启清理） |
 | Kimi Open Platform | 账户余额（不表示推理配额） | 官方 `/v1/users/me/balance`，国内/海外 host 独立，需用户授权 API Key | P0 | Evidence only；未授权 smoke |
 | Kimi Code | 套餐窗口/剩余/恢复 | 官方会员文档 + 2026-12-01 本地 CLI smoke；已确认 7 天周额度触顶，具体剩余/重置待脱敏展示 | P0 | Verified（无精确剩余） |
 | MiniMax | M Plan/Token Plan 5h+weekly quota | 官方 M Plan usage/plan docs；`/v1/token_plan/remains` 待授权响应验证 | P0 | Evidence only；未 authorized smoke |
@@ -36,7 +36,7 @@
 - Codex 官方 pricing 文档确认 ChatGPT 订阅 allowance、可选 credits/PAYG 和独立 API Key billing；任务消耗随模型、上下文、工具和云/本地模式变化，不应固定为消息上限或百分比。真实当前 allowance/reset 需授权 dashboard 或官方可用接口 smoke。
 - 仓库不包含真实账户或 API Key。除已记录的授权验证外，不得把脱敏 fixture、社区资料或未经授权的接口标记为 verified。
 
-Demo、DeepSeek 与 OpenRouter 使用相同的 Rust DTO；计数和已知金额以字符串传输，余额支持未知金额、币种和分类。真实适配器使用同步凭据化 Provider trait，网络工作由 Tauri 阻塞线程执行；超时已实现，取消和调度器集成仍待完成，见 [ADR-0002](adr/0002-m0-demo-contract.md)、[ADR-0019](adr/0019-m2-openrouter-read-only.md) 与 [ADR-0020](adr/0020-m2-deepseek-read-only.md)。
+Demo、DeepSeek 与 OpenRouter 使用相同的 Rust DTO；计数和已知金额以字符串传输，余额支持未知金额、币种和分类。Demo 通过 `load_demo` 显式载入、`remove_demo` 移除，应用启动时清理遗留 Demo 账户；真实账户不受影响。真实适配器使用同步凭据化 Provider trait，网络工作由 Tauri 阻塞线程执行；超时已实现，取消和调度器集成仍待完成，见 [ADR-0002](adr/0002-m0-demo-contract.md)、[ADR-0019](adr/0019-m2-openrouter-read-only.md) 与 [ADR-0020](adr/0020-m2-deepseek-read-only.md)。
 
 ### DeepSeek 实测与使用
 

@@ -172,6 +172,41 @@ async fn remove_account(
     result
 }
 
+#[tauri::command]
+async fn load_demo(
+    app: tauri::AppHandle,
+    state: State<'_, AccountAppState>,
+) -> Result<Overview, PublicError> {
+    demo_command(app, state.0.clone(), |service| service.load_demo()).await
+}
+
+#[tauri::command]
+async fn remove_demo(
+    app: tauri::AppHandle,
+    state: State<'_, AccountAppState>,
+) -> Result<Overview, PublicError> {
+    demo_command(app, state.0.clone(), |service| service.remove_demo()).await
+}
+
+async fn demo_command(
+    app: tauri::AppHandle,
+    service: Arc<AccountService>,
+    operation: impl FnOnce(&AccountService) -> Result<Overview, PublicError> + Send + 'static,
+) -> Result<Overview, PublicError> {
+    let result = tauri::async_runtime::spawn_blocking(move || operation(&service))
+        .await
+        .map_err(|_| worker_error())?;
+    if result.is_ok() {
+        app.emit("accounts://changed", ())
+            .map_err(|_| PublicError {
+                code: "event_error".into(),
+                message: "Demo data changed, but views could not be notified; reload the window"
+                    .into(),
+            })?;
+    }
+    result
+}
+
 fn worker_error() -> PublicError {
     PublicError {
         code: "worker_error".into(),
@@ -298,6 +333,8 @@ fn main() {
             connect_deepseek,
             update_account,
             remove_account,
+            load_demo,
+            remove_demo,
             set_panel_pinned,
             hide_panel,
             show_dashboard

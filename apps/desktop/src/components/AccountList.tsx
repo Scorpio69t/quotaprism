@@ -69,7 +69,6 @@ export function AccountList({
             {pick(copy.accounts, language)}{" "}
             <span className="count-badge">{total}</span>
           </h2>
-          <p>{pick(copy.all_your_limits_in_one_place, language)}</p>
         </div>
         <div className="section-status" role="status" aria-live="polite">
           {status}

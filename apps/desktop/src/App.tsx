@@ -1,11 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  ArrowDownRight,
-  Plus,
-  RefreshCw,
-  ShieldCheck,
-  Sparkles,
-} from "lucide-react";
+import { ArrowDownRight, ShieldCheck, Sparkles } from "lucide-react";
 import type {
   AccountSnapshot,
   AccountSummary,
@@ -14,7 +8,6 @@ import type {
   RefreshStatus,
 } from "./generated/types";
 import { ConnectProvider } from "./ConnectProvider";
-import type { ConnectProviderId } from "./ConnectProvider";
 import { ipc } from "./ipc";
 import {
   copy,
@@ -185,7 +178,6 @@ function lowAlertsFor(
 }
 
 type OverviewBodyProps = {
-  panel: boolean;
   language: Language;
   t: Copy;
   quotaView: QuotaView;
@@ -207,53 +199,20 @@ type OverviewBodyProps = {
   hasReal: boolean;
   hasPercentage: boolean;
   hasUnknownPercentage: boolean;
-  onConnect: (provider: ConnectProviderId) => void;
   onRetry: () => void;
   onRetryRefresh: () => void;
   onReload: () => void;
+  onLoadDemo: () => void;
+  onRemoveDemo: () => void;
   onRefreshAll: () => void;
   onAddAccount: () => void;
   onOpenTray: () => void;
   onOpenSettings: () => void;
   onOpenDetail: (accountId: string) => void;
   onToast: (message: string) => void;
-  deepSeekTrigger: React.RefObject<HTMLButtonElement | null>;
-  openRouterTrigger: React.RefObject<HTMLButtonElement | null>;
 };
 
-function ConnectTriggers({
-  language,
-  onConnect,
-  deepSeekTrigger,
-  openRouterTrigger,
-}: Pick<
-  OverviewBodyProps,
-  "language" | "onConnect" | "deepSeekTrigger" | "openRouterTrigger"
->) {
-  return (
-    <div className="connect-triggers">
-      <button
-        ref={deepSeekTrigger}
-        type="button"
-        className="connect-trigger"
-        onClick={() => onConnect("deepseek")}
-      >
-        {pick(copy.connect_deepseek, language)}
-      </button>
-      <button
-        ref={openRouterTrigger}
-        type="button"
-        className="connect-trigger"
-        onClick={() => onConnect("openrouter")}
-      >
-        {pick(copy.connect_openrouter, language)}
-      </button>
-    </div>
-  );
-}
-
 function OverviewBody({
-  panel,
   language,
   t,
   quotaView,
@@ -275,49 +234,22 @@ function OverviewBody({
   hasReal,
   hasPercentage,
   hasUnknownPercentage,
-  onConnect,
   onRetry,
   onRetryRefresh,
   onReload,
+  onLoadDemo,
+  onRemoveDemo,
   onRefreshAll,
   onAddAccount,
   onOpenTray,
   onOpenSettings,
   onOpenDetail,
   onToast,
-  deepSeekTrigger,
-  openRouterTrigger,
 }: OverviewBodyProps) {
   const mainContent = (
     <>
-      <div className="page-heading" data-enter>
-        <div>
-          <div className="eyebrow">
-            <span className="status-dot" />{" "}
-            {pick(copy.local_overview, language)}
-          </div>
-          <h2>
-            {panel
-              ? pick(copy.your_quotas, language)
-              : pick(copy.a_clearer_view_of_your_quotas, language)}
-          </h2>
-          <p>
-            {panel
-              ? pick(copy.your_usage_at_a_glance, language)
-              : pick(
-                  copy.a_little_more_clarity_for_your_next_big_idea,
-                  language,
-                )}
-          </p>
-        </div>
-        {!panel && (
-          <div className="heading-art" aria-hidden="true">
-            ◇
-          </div>
-        )}
-      </div>
       {hasDemo && (
-        <div className="demo-notice">
+        <div className="demo-notice" data-enter>
           <Sparkles size={16} />
           <span>
             {hasReal ? (
@@ -328,11 +260,6 @@ function OverviewBody({
                   language,
                 )}
               </>
-            ) : panel ? (
-              <>
-                <strong>{pick(copy.demo_data, language)}</strong>{" "}
-                {pick(copy.all_accounts_and_values_are_simulated, language)}
-              </>
             ) : (
               <>
                 <strong>
@@ -342,6 +269,9 @@ function OverviewBody({
               </>
             )}
           </span>
+          <button type="button" className="demo-remove" onClick={onRemoveDemo}>
+            {pick(copy.removeDemo, language)}
+          </button>
         </div>
       )}
       {refreshStatus?.error && (
@@ -371,7 +301,7 @@ function OverviewBody({
           valueStrings={t}
           threshold={threshold}
           onAddAccount={onAddAccount}
-          onLoadDemo={onReload}
+          onLoadDemo={onLoadDemo}
         />
       )}
       <AccountList
@@ -387,7 +317,7 @@ function OverviewBody({
         strings={t}
         evidenceFor={evidenceFor}
         markClassFor={markClassFor}
-        removable={!panel}
+        removable
         onRemoved={onReload}
         onOpenDetail={onOpenDetail}
         status={
@@ -418,14 +348,6 @@ function OverviewBody({
           </>
         }
       />
-      {!panel && (
-        <ConnectTriggers
-          language={language}
-          onConnect={onConnect}
-          deepSeekTrigger={deepSeekTrigger}
-          openRouterTrigger={openRouterTrigger}
-        />
-      )}
       {error && error !== refreshStatus?.error?.message && (
         <Banner
           tone="danger"
@@ -438,39 +360,26 @@ function OverviewBody({
       {loading && !overview && <Skeleton language={language} />}
       {overview && overview.accounts.length === 0 && !loading && !error && (
         <div className="empty-state" role="status">
-          <div className="empty-state-mark" aria-hidden="true">
-            ◇
-          </div>
-          <strong>{t.emptyTitle}</strong>
           <p>{t.emptyDescription}</p>
-          <button className="empty-state-action" onClick={onAddAccount}>
-            <Plus size={14} />
-            {pick(copy.addAccount, language)}
-          </button>
-          <button className="empty-state-action" onClick={onReload}>
-            <RefreshCw size={14} />
-            {t.reloadDemo}
-          </button>
         </div>
       )}
-      {!panel && (
-        <div className="footnote">
-          <ShieldCheck size={15} />{" "}
-          {hasReal
-            ? pick(copy.connected_accounts_request_data_from_the_off, language)
-            : pick(
-                copy.no_credentials_or_network_connection_needed_,
-                language,
-              )}{" "}
-          <span>{pick(copy.built_for_a_little_peace_of_mind, language)}</span>
-        </div>
-      )}
+      <div className="footnote">
+        <ShieldCheck size={15} />{" "}
+        {hasReal
+          ? pick(copy.connected_accounts_request_data_from_the_off, language)
+          : pick(
+              copy.no_credentials_or_network_connection_needed_,
+              language,
+            )}{" "}
+        <span>{pick(copy.built_for_a_little_peace_of_mind, language)}</span>
+      </div>
     </>
   );
-  if (panel) return mainContent;
   return (
     <div className="dash-grid">
-      <div className="dash-main">{mainContent}</div>
+      <div className="dash-main" data-enter>
+        {mainContent}
+      </div>
       <aside className="dash-side">
         <StatusOverviewCard
           accounts={overview?.accounts ?? []}
@@ -522,13 +431,8 @@ export function App() {
     id: string;
     seq: number;
   } | null>(null);
-  const [showConnect, setShowConnect] = useState<ConnectProviderId | null>(
-    null,
-  );
-  const deepSeekTrigger = useRef<HTMLButtonElement>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const themeInit = useRef(true);
-  const openRouterTrigger = useRef<HTMLButtonElement>(null);
   const [quotaView, setQuotaView] = useState<QuotaView>("remaining");
   const [accountSort, setAccountSort] = useState<AccountSort>("default");
   const [language, setLanguage] = useState<Language>("en");
@@ -789,18 +693,30 @@ export function App() {
     setView("overview");
   };
 
-  const openConnect = (provider: ConnectProviderId | null) => {
-    setShowConnect(provider);
+  const openConnect = () => {
     setView("connect");
   };
 
+  // Connecting always starts on the provider chooser page; "+ Add account"
+  // only opens that page — it never lays provider buttons on the dashboard.
   const closeConnect = () => {
-    const trigger =
-      showConnect === "deepseek" ? deepSeekTrigger : openRouterTrigger;
-    setShowConnect(null);
     setView("overview");
-    requestAnimationFrame(() => trigger.current?.focus());
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>("[data-add-account]")?.focus(),
+    );
   };
+
+  const loadDemo = () =>
+    void action(async () => {
+      await ipc.loadDemo();
+      await load();
+    });
+
+  const removeDemo = () =>
+    void action(async () => {
+      await ipc.removeDemo();
+      await load();
+    });
 
   const toggleTheme = () => {
     const media = window.matchMedia?.("(prefers-color-scheme: light)");
@@ -811,7 +727,6 @@ export function App() {
 
   const overviewBody = (
     <OverviewBody
-      panel={panel}
       language={language}
       t={t}
       quotaView={quotaView}
@@ -833,18 +748,17 @@ export function App() {
       hasReal={hasReal}
       hasPercentage={hasPercentage}
       hasUnknownPercentage={hasUnknownPercentage}
-      onConnect={(provider) => openConnect(provider)}
       onRetry={() => void (refreshStatus?.stale ? action(ipc.refresh) : load())}
       onRetryRefresh={() => void action(ipc.refresh)}
       onReload={() => void load()}
+      onLoadDemo={loadDemo}
+      onRemoveDemo={removeDemo}
       onRefreshAll={() => void action(ipc.refresh)}
-      onAddAccount={() => openConnect(null)}
+      onAddAccount={openConnect}
       onOpenTray={() => setView("tray")}
       onOpenSettings={() => setView("settings")}
       onOpenDetail={openDetail}
       onToast={pushToast}
-      deepSeekTrigger={deepSeekTrigger}
-      openRouterTrigger={openRouterTrigger}
     />
   );
 
@@ -915,7 +829,7 @@ export function App() {
                     })()
                   : undefined
               }
-              onBack={closeDetail}
+              onBack={view === "connect" ? closeConnect : closeDetail}
               theme={theme}
               onToggleTheme={toggleTheme}
               query={query}
@@ -926,7 +840,7 @@ export function App() {
               refreshInFlight={refreshStatus?.inFlight ?? false}
               hasDemo={hasDemo}
               hasReal={hasReal}
-              onAddAccount={() => openConnect(null)}
+              onAddAccount={openConnect}
             />
             <main className="content">
               <div className="content-scroll" ref={contentRef}>
@@ -946,12 +860,10 @@ export function App() {
                 {view === "overview" && overviewBody}
                 {view === "connect" && (
                   <ConnectProvider
-                    provider={showConnect}
                     language={language}
                     onClose={closeConnect}
                     onConnected={async () => {
                       await load();
-                      setShowConnect(null);
                       setView("overview");
                     }}
                   />
@@ -988,7 +900,7 @@ export function App() {
                       }
                       onOpenSettings={() => setView("settings")}
                       onOpenDashboard={() => setView("overview")}
-                      onAddAccount={() => openConnect(null)}
+                      onAddAccount={openConnect}
                     />
                   </div>
                 )}
@@ -1008,7 +920,7 @@ export function App() {
                     evidenceFor={evidenceFor}
                     markClassFor={markClassFor}
                     onOpenDetail={openDetail}
-                    onAddAccount={() => openConnect(null)}
+                    onAddAccount={openConnect}
                     onAccountsChanged={load}
                     onToast={pushToast}
                   />

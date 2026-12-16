@@ -388,3 +388,15 @@ QP-030 历史保留策略和聚合（不跨单位、不重复共享池）；QP-0
 6. **遗留清理**：孤儿 i18n 键经查已在 R1 修复中清除（现存 `official_api_exp` 等均为在用键）；gsap 由 `^3.15.1` 钉死为 `3.15.1` 并同步 pnpm-lock。
 
 附加对齐（同类视觉项，按定稿 preview 一并处理）：余额金额改用货币符号格式（`¥49.5889` / `$0.00123456`，对齐 preview/detail-deepseek-dark.png），无符号币种回退 `CODE amount`；空金额显示「未报告 / Not reported」且不带币种后缀。
+
+### 正式使用修正（2026-12-16）：Demo 显式加载、独立供应商选择页、仪表盘遗留清理
+
+用户实测截图反馈三点：正式使用仍自动包含演示数据；「添加账户」只有两个供应商且平铺在仪表盘上；应打开一个页面选择供应商。按此修正：
+
+- **Demo 不再自动注入（Rust `crates/prism-app`）**：`collect_overview` 与 `refresh_accounts_inner` 删除 `seed_demo()` 调用；空概览的 `Overview.demo` 由空集合 `all()` 误真改为 `!accounts.is_empty() && all(demo)`。新增显式 `load_demo()`（种入 Demo 并返回总览）与 `remove_demo()`（清理全部 `provider_id == "demo"` 账户及快照）。`AccountService::open` 启动时清理旧版本已写入 SQLite 的 Demo 账户（会话预览，不跨重启保留，符合 MVP F01「Demo 不写入真实历史」）。
+- **IPC**：Tauri 注册 `load_demo` / `remove_demo`（阻塞线程执行，成功后发 `accounts://changed`）；`ipc.ts` 增加类型化 `loadDemo()` / `removeDemo()`。前端空态「加载 Demo 数据」调用 `loadDemo`，演示横幅新增「移除演示数据」按钮调用 `removeDemo`；空态列表卡片改为原型单行说明，不再重复平铺账户按钮。
+- **供应商选择流程**：删除仪表盘底部遗留的 `ConnectTriggers`（「连接 DeepSeek / 连接 OpenRouter」两个平铺按钮）。点击顶栏「连接账户」/空态按钮统一进入连接视图；连接页改为两步页面：第 1 步独立的「选择供应商」页（DeepSeek / OpenRouter 两张卡可进入，Kimi Code / MiniMax / GLM Coding / Codex / Claude Code 仍为 Planned 静态胶囊，无 Demo 卡），第 2 步对应供应商的凭据表单页（顶部含「更换供应商」返回选择页与所选供应商说明）。连接视图顶栏对齐原型：返回箭头 + 标题/上下文 + 只读胶囊，不展示搜索/通知/刷新/添加按钮。
+- **仪表盘对齐定稿原型**：移除营销式 `.page-heading`（「更清晰地查看额度。」等）、顶栏面包屑与账户区副标题；清理对应孤儿 i18n 键（共 15 个）。保留演示横幅（仅显式加载后显示）及实时状态行。
+- **测试**：Rust 新增/改写 `demo_is_explicit_opt_in_and_never_auto_seeded`、`reopening_a_real_database_clears_legacy_demo_accounts`，更新引用 Demo fixture 的测试改走 `load_demo()`；前端 `connect-page.test.tsx` 重写为选择页→表单页流程（含无平铺按钮、无表单同屏、`Change provider` 返回、键盘原生按钮、取消/返回、步骤指示器、zh 文案、无 web storage 写入），`App.test.tsx` 新增空态显式加载、演示横幅移除、仪表盘无平铺连接按钮用例并迁移旧标题断言；`motion-wiring` 等待异步状态稳定。
+- **文档**：`docs/ARCHITECTURE.md`（IPC 与 SQLite 语义）、`docs/PROVIDERS.md`（Demo 状态）、`docs/UI.md`、`README.md`、`README.zh-CN.md`（首次启动空库、显式加载/移除 Demo、连接账户两步流程）同步。
+- **验证（本机 Windows，2026-12-16 实测）**：`cargo fmt --all -- --check` 通过；`cargo clippy --workspace --all-targets -- -D warnings` 无问题；`cargo test --workspace` 65 passed, 3 ignored（15 suites）；`pnpm format:check` 通过；`pnpm lint` 无问题；`pnpm typecheck` 通过；`pnpm test` 196/196（16 文件）+ provider-smoke 3/3；`pnpm build` 成功；`pnpm tauri build --no-bundle` 成功；`pnpm tauri build` 已重新生成 Windows 安装包（`target/release/bundle/nsis/QuotaPrism_0.1.0_x64-setup.exe` 与 `target/release/bundle/msi/QuotaPrism_0.1.0_x64_en-US.msi`；README 构建指南的产物路径已更正为仓库根 `target/release/bundle/`）。未验证项：macOS 未实测；旧数据库清理仅在 Rust 单测覆盖，未在真实用户数据目录上做实机重启观测；真实供应商连接未在本轮重复调用；新安装包未执行安装向导实测。

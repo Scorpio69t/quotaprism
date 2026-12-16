@@ -48,6 +48,8 @@ vi.mock("./ipc", () => ({
     addAccount: vi.fn(),
     updateAccount: vi.fn(),
     removeAccount: vi.fn(),
+    loadDemo: vi.fn(),
+    removeDemo: vi.fn(),
     refresh: vi.fn(),
     hidePanel: vi.fn(),
     showDashboard: vi.fn(),
@@ -395,7 +397,7 @@ test("row [›] opens the detail page and Back returns to the overview", async (
   await screen.findByText("Atlas", { selector: ".row-id strong" });
   expect(screen.queryByRole("heading", { name: "Account detail" })).toBeNull();
   expect(
-    screen.getByRole("heading", { name: "A clearer view of your quotas." }),
+    screen.getByRole("heading", { level: 1, name: "Dashboard" }),
   ).toBeInTheDocument();
 });
 

@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   Bell,
+  Lock,
   Moon,
   Plus,
   RefreshCw,
@@ -88,6 +89,10 @@ export function TopBar({
   const title = detail
     ? pick(copy.accountDetail, language)
     : pick(shellTitles[view], language);
+  // Connect is a focused flow: back arrow + title/context, then only the
+  // read-only chip (no search / bell / refresh / add-account cluster).
+  const isConnect = view === "connect" && !detail;
+  const showBack = Boolean(detail) || isConnect;
   const resolvedDark =
     theme === "dark" ||
     (theme === "system" &&
@@ -99,7 +104,7 @@ export function TopBar({
       {/* back + title hug the left together (detail previews group them; a
           bare 3-child space-between row would float the title to the center) */}
       <div className="topbar-left">
-        {detail && (
+        {showBack && (
           <button
             type="button"
             className="topbar-back"
@@ -113,22 +118,12 @@ export function TopBar({
         <div className="topbar-title">
           <h1>{title}</h1>
           <div className="topbar-sub">
-            {/* detail mode keeps only the identity context (preview layout) */}
-            {!detail && (
-              <nav
-                className="breadcrumb"
-                aria-label={pick(copy.breadcrumb, language)}
-              >
-                {pick(copy.workspace, language)}{" "}
-                <span aria-hidden="true">/</span> <strong>{title}</strong>
-              </nav>
-            )}
             <span className="topbar-context">
               {detail
                 ? `${detail.name} · ${detail.alias}`
                 : pick(shellContexts[view], language)}
             </span>
-            {hasDemo && !detail && (
+            {hasDemo && !detail && !isConnect && (
               <span className="chip">
                 <Sparkles size={11} aria-hidden="true" />
                 {hasReal
@@ -163,6 +158,13 @@ export function TopBar({
               ? pick(copy.refreshingNow, language)
               : pick(copy.refreshNow, language)}
           </button>
+        </div>
+      ) : isConnect ? (
+        <div className="top-actions">
+          <span className="chip brand">
+            <Lock size={11} aria-hidden="true" />
+            {pick(copy.chipReadonly, language)}
+          </span>
         </div>
       ) : (
         <div className="top-actions">
@@ -282,6 +284,7 @@ export function TopBar({
           <button
             type="button"
             className="btn btn-primary"
+            data-add-account=""
             onClick={onAddAccount}
           >
             <Plus size={15} aria-hidden="true" />

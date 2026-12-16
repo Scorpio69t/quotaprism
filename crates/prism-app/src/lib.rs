@@ -146,7 +146,11 @@ pub struct AccountService {
 impl AccountService {
     pub fn open(path: &Path, secrets: Arc<dyn SecretStore>) -> Result<Self, PublicError> {
         let store = SqliteStore::open(path).map_err(storage_public_error)?;
-        Self::with_default_providers(store, secrets)
+        let service = Self::with_default_providers(store, secrets)?;
+        // Demo accounts are a session-only preview. Older builds seeded them
+        // on startup; drop those leftovers so real installs start clean.
+        service.purge_demo_accounts()?;
+        Ok(service)
     }
 
     pub fn open_in_memory(secrets: Arc<dyn SecretStore>) -> Result<Self, PublicError> {
@@ -430,8 +434,37 @@ impl AccountService {
         Ok(())
     }
 
-    fn collect_overview(&self) -> Result<Overview, PublicError> {
+    fn purge_demo_accounts(&self) -> Result<(), PublicError> {
+        let store = self.store.lock().map_err(lock_error)?;
+        let demo_ids: Vec<String> = store
+            .list_stored_accounts()
+            .map_err(storage_public_error)?
+            .into_iter()
+            .filter(|account| account.provider_id == "demo")
+            .map(|account| account.account_id)
+            .collect();
+        for account_id in demo_ids {
+            store
+                .delete_account(&account_id)
+                .map_err(storage_public_error)?;
+        }
+        Ok(())
+    }
+
+    /// Explicit opt-in for the offline demo fixtures. Real installs stay empty
+    /// until the user asks for demo data; nothing is seeded implicitly.
+    pub fn load_demo(&self) -> Result<Overview, PublicError> {
         self.seed_demo()?;
+        self.get_overview()
+    }
+
+    /// Remove every demo fixture account (and its snapshot) on request.
+    pub fn remove_demo(&self) -> Result<Overview, PublicError> {
+        self.purge_demo_accounts()?;
+        self.get_overview()
+    }
+
+    fn collect_overview(&self) -> Result<Overview, PublicError> {
         let store = self.store.lock().map_err(lock_error)?;
         let stored = store.list_stored_accounts().map_err(storage_public_error)?;
         let mut accounts = Vec::new();
@@ -443,9 +476,12 @@ impl AccountService {
                 accounts.push(snapshot);
             }
         }
-        let demo = accounts
-            .iter()
-            .all(|account| matches!(account.snapshot.source, SourceKind::Demo));
+        // Unknown is not zero: an empty overview is not "all demo" (vacuous
+        // all() would have returned true and mislabelled a fresh install).
+        let demo = !accounts.is_empty()
+            && accounts
+                .iter()
+                .all(|account| matches!(account.snapshot.source, SourceKind::Demo));
         Ok(Overview { demo, accounts })
     }
 
@@ -490,7 +526,6 @@ impl AccountService {
     }
 
     fn refresh_accounts_inner(&self) -> Result<Overview, PublicError> {
-        self.seed_demo()?;
         let accounts = self
             .store
             .lock()
@@ -1058,7 +1093,7 @@ mod tests {
     }
 
     #[test]
-    fn demo_registry_and_refresh_seed_persistent_demo_accounts() {
+    fn demo_is_explicit_opt_in_and_never_auto_seeded() {
         let secrets = Arc::new(MockSecretStore::new());
         let service = AccountService::open_in_memory(secrets).unwrap();
         let providers = service.list_providers();
@@ -1069,13 +1104,77 @@ mod tests {
         assert_eq!(providers[1].id, "demo");
         assert_eq!(providers[2].id, "openrouter");
 
-        let overview = service.refresh_accounts().unwrap();
-        assert_eq!(overview.accounts.len(), 3);
-        assert_eq!(service.list_accounts().unwrap().len(), 3);
+        // A fresh install starts empty: neither overview nor refresh seeds demo.
+        let initial = service.get_overview().unwrap();
+        assert!(initial.accounts.is_empty());
+        assert!(!initial.demo, "an empty overview is not demo data");
+        let refreshed = service.refresh_accounts().unwrap();
+        assert!(refreshed.accounts.is_empty());
+        assert!(service.list_accounts().unwrap().is_empty());
         let status = service.refresh_status();
         assert!(!status.in_flight);
         assert!(!status.stale);
         assert!(status.last_success_at.is_some());
+
+        // Demo only appears after an explicit load_demo call.
+        let demo = service.load_demo().unwrap();
+        assert_eq!(demo.accounts.len(), 3);
+        assert!(demo.demo);
+        assert_eq!(service.list_accounts().unwrap().len(), 3);
+
+        // Refresh keeps the loaded demo accounts (they are stored fixtures).
+        let after_refresh = service.refresh_accounts().unwrap();
+        assert_eq!(after_refresh.accounts.len(), 3);
+
+        // remove_demo clears all demo accounts and their snapshots.
+        let clean = service.remove_demo().unwrap();
+        assert!(clean.accounts.is_empty());
+        assert!(!clean.demo);
+        assert!(service.list_accounts().unwrap().is_empty());
+    }
+
+    #[test]
+    fn reopening_a_real_database_clears_legacy_demo_accounts() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("accounts.sqlite");
+        let demo = prism_providers::DemoProvider.fetch_overview().unwrap();
+        {
+            let store = SqliteStore::open(&path).unwrap();
+            for account in &demo.accounts {
+                store
+                    .save_account(&StoredAccount {
+                        account_id: account.account_id.clone(),
+                        provider_id: "demo".into(),
+                        provider_name: account.provider_name.clone(),
+                        alias: account.alias.clone(),
+                        credential_ref: None,
+                        enabled: true,
+                        created_at: account.snapshot.observed_at,
+                    })
+                    .unwrap();
+                store.save_account_snapshot(account).unwrap();
+            }
+            store
+                .save_account(&StoredAccount {
+                    account_id: "account-real".into(),
+                    provider_id: "openrouter".into(),
+                    provider_name: "OpenRouter".into(),
+                    alias: "Real".into(),
+                    credential_ref: None,
+                    enabled: true,
+                    created_at: Utc::now(),
+                })
+                .unwrap();
+        }
+
+        let service = AccountService::open(&path, Arc::new(MockSecretStore::new())).unwrap();
+        let accounts = service.list_accounts().unwrap();
+        assert_eq!(accounts.len(), 1);
+        assert_eq!(accounts[0].account_id, "account-real");
+        assert_eq!(
+            service.get_account("demo-1").unwrap_err().code,
+            "account_not_found"
+        );
     }
 
     #[test]
@@ -1127,7 +1226,7 @@ mod tests {
     fn demo_refresh_preserves_user_account_alias() {
         let secrets = Arc::new(MockSecretStore::new());
         let service = AccountService::open_in_memory(secrets).unwrap();
-        service.refresh_accounts().unwrap();
+        service.load_demo().unwrap();
         let account = service.list_accounts().unwrap().into_iter().next().unwrap();
         let updated = service
             .update_account(
@@ -1184,8 +1283,8 @@ mod tests {
     fn get_account_returns_summary_snapshot_and_evidence() {
         let secrets = Arc::new(MockSecretStore::new());
         let service = AccountService::open_in_memory(secrets).unwrap();
-        // an overview load seeds the demo fixtures and their snapshots
-        service.get_overview().unwrap();
+        // demo fixtures are opt-in; loading them stores snapshots for details
+        service.load_demo().unwrap();
 
         let detail = service.get_account("demo-1").unwrap();
         assert_eq!(detail.summary.account_id, "demo-1");

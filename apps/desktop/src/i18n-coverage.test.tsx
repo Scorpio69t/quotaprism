@@ -30,6 +30,8 @@ vi.mock("./ipc", () => ({
     listAccounts: vi.fn(),
     listProviders: vi.fn(),
     removeAccount: vi.fn().mockResolvedValue(true),
+    loadDemo: vi.fn(),
+    removeDemo: vi.fn(),
     refresh: vi.fn(),
     hidePanel: vi.fn(),
     showDashboard: vi.fn(),
@@ -297,8 +299,17 @@ test("zh copy covers settings, toast, modal and the connect form", async () => {
   expect(screen.getByRole("dialog", { name: "移除账户" })).toBeInTheDocument();
   fireEvent.keyDown(document, { key: "Escape" });
 
-  // connect form
-  fireEvent.click(screen.getByRole("button", { name: "连接 DeepSeek" }));
+  // connect flow: provider chooser page → credential form page
+  fireEvent.click(
+    within(screen.getByRole("navigation", { name: "主导航" })).getByRole(
+      "button",
+      { name: "连接账户" },
+    ),
+  );
+  expect(
+    screen.getByRole("heading", { name: "选择供应商" }),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /DeepSeek/ }));
   expect(screen.getByText(/读取官方 API 账户余额/)).toBeInTheDocument();
   expect(screen.getByText("账户名称")).toBeInTheDocument();
 });

@@ -33,6 +33,7 @@ export const copy = {
   },
   addAccount: { zh: "连接账户", en: "Add account" },
   loadDemo: { zh: "加载 Demo 数据", en: "Load demo data" },
+  removeDemo: { zh: "移除演示数据", en: "Remove demo data" },
   // banners (RefreshStatus.error.code classified in Banner.tsx)
   stalePrefix: {
     zh: "正在显示上次成功的数据。",
@@ -160,31 +161,10 @@ export const copy = {
     zh: "余额不足以调用 API",
     en: "Balance insufficient for API calls",
   },
-  connect_deepseek: { zh: "连接 DeepSeek", en: "Connect DeepSeek" },
-  connect_openrouter: { zh: "连接 OpenRouter", en: "Connect OpenRouter" },
-  local_overview: { zh: "本地总览", en: "LOCAL OVERVIEW" },
-  your_quotas: { zh: "你的额度", en: "Your quotas" },
-  a_clearer_view_of_your_quotas: {
-    zh: "更清晰地查看额度。",
-    en: "A clearer view of your quotas.",
-  },
-  your_usage_at_a_glance: {
-    zh: "一目了然的使用情况。",
-    en: "Your usage, at a glance.",
-  },
-  a_little_more_clarity_for_your_next_big_idea: {
-    zh: "让下一个创意多一点把握。",
-    en: "A little more clarity for your next big idea.",
-  },
   includes_demo_data: { zh: "包含演示数据。", en: "Includes demo data." },
   demo_accounts_are_simulated_connected_accoun: {
     zh: "Demo 账户为模拟数据；已连接账户来自官方 API。",
     en: "Demo accounts are simulated; connected accounts use the official API.",
-  },
-  demo_data: { zh: "演示数据。", en: "Demo data." },
-  all_accounts_and_values_are_simulated: {
-    zh: "所有账户和值均为模拟数据。",
-    en: "All accounts and values are simulated.",
   },
   you_re_exploring_with_demo_data: {
     zh: "你正在查看演示数据。",
@@ -239,10 +219,6 @@ export const copy = {
   granted_balance: { zh: "赠送余额", en: "Granted balance" },
   topped_up_balance: { zh: "充值余额", en: "Topped-up balance" },
   accounts: { zh: "账户", en: "Accounts" },
-  all_your_limits_in_one_place: {
-    zh: "把所有限制集中在一处",
-    en: "All your limits, in one place",
-  },
   clear_filter: { zh: "清除筛选", en: "Clear filter" },
   sort_accounts: { zh: "账户排序", en: "Sort accounts" },
   default_order: { zh: "默认顺序", en: "Default order" },
@@ -316,8 +292,6 @@ export const copy = {
   refresh: { zh: "刷新全部", en: "Refresh" },
   status_overview: { zh: "状态概览", en: "Status overview" },
   copy: { zh: " 个", en: "" },
-  breadcrumb: { zh: "面包屑导航", en: "Breadcrumb" },
-  workspace: { zh: "工作区", en: "Workspace" },
   includes_demo: { zh: "包含演示", en: "INCLUDES DEMO" },
   demo_mode: { zh: "演示模式", en: "DEMO MODE" },
   search_accounts: { zh: "搜索账户", en: "Search accounts" },
@@ -511,8 +485,7 @@ export const copy = {
     zh: "更多供应商仍在证据整理或适配计划中：",
     en: "More providers are still gathering evidence or planned:",
   },
-  accountDetailsHead: { zh: "账户信息", en: "Account details" },
-  stepTwo: { zh: "第 2 步", en: "Step 2" },
+  chooseAnotherProvider: { zh: "更换供应商", en: "Change provider" },
   experimentalAccess: { zh: "实验性接入", en: "Experimental" },
   aliasOpt: { zh: "仅本机展示", en: "Local display only" },
   aliasPlaceholder: {
@@ -534,11 +507,6 @@ export const copy = {
   verificationFailed: {
     zh: "无法完成只读验证",
     en: "Read-only verification failed",
-  },
-  pickerEmptyTitle: { zh: "先选择一个供应商", en: "Choose a provider first" },
-  pickerEmptyBody: {
-    zh: "仅接入有官方文档证据与明确授权方式的只读接口。实验性接入在验证其边界前不会标记为 verified。",
-    en: "Only read-only endpoints with official documentation and clear authorization are listed. Experimental integrations stay unverified until their boundaries are validated.",
   },
   connectFlowTitle: { zh: "连接流程", en: "Connect flow" },
   flowStepProvider: { zh: "选择供应商", en: "Choose a provider" },
@@ -710,9 +678,7 @@ export type Copy = {
   simulatedDemo: string;
   simulatedData: string;
   updated: string;
-  emptyTitle: string;
   emptyDescription: string;
-  reloadDemo: string;
 };
 
 export const rowCopy: Record<Language, Copy> = {
@@ -729,9 +695,8 @@ export const rowCopy: Record<Language, Copy> = {
     simulatedDemo: "Simulated demo",
     simulatedData: "Simulated data",
     updated: "Updated",
-    emptyTitle: "No accounts to show",
-    emptyDescription: "Reload accounts or connect a provider account.",
-    reloadDemo: "Reload accounts",
+    emptyDescription:
+      "Connect a provider account, or load Demo data to get started.",
   },
   zh: {
     remaining: "剩余",
@@ -746,9 +711,7 @@ export const rowCopy: Record<Language, Copy> = {
     simulatedDemo: "模拟演示",
     simulatedData: "模拟数据",
     updated: "更新于",
-    emptyTitle: "没有可显示的账户",
-    emptyDescription: "重新加载账户，或连接供应商账户。",
-    reloadDemo: "重新加载账户",
+    emptyDescription: "连接供应商账户，或加载 Demo 数据开始体验。",
   },
 };
 

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ArrowLeft,
   Check,
+  ChevronRight,
   Edit3,
   Eye,
   EyeOff,
@@ -60,30 +62,26 @@ function connectionError(
 }
 
 type ConnectProviderProps = {
-  /** Initial selection (e.g. from a connect trigger); the page can change it. */
-  provider: ConnectProviderId | null;
   language: Language;
   onClose: () => void;
   onConnected: () => Promise<void>;
 };
 
 /**
- * Connect page v3 (R3-connect-v3, prototype views.js renderConnect +
- * preview/connect-dark.png / connect-light.png / connect-1080-dark.png):
- * selectable provider cards (exactly DeepSeek and OpenRouter — no demo card,
- * a new demo account would never render in the overview), a static planned
- * block for the remaining vendors, the credential form card, and a right
- * column with the advancing connect-flow step indicator, the security
- * boundaries and the read-only verification note. Keys are cleared on submit
- * and never persisted.
+ * Connect flow (prototype views.js renderConnect + preview/connect-*.png):
+ * step 1 is a dedicated provider-chooser page (exactly DeepSeek and OpenRouter
+ * are selectable — no demo card; the remaining vendors are a static planned
+ * block), step 2 is the credential form page for the chosen provider. A
+ * "Change provider" action returns to the chooser; the top-bar back arrow and
+ * Cancel return to the overview. Keys are cleared on submit and never
+ * persisted.
  */
 export function ConnectProvider({
-  provider,
   language,
   onClose,
   onConnected,
 }: ConnectProviderProps) {
-  const [selected, setSelected] = useState<ConnectProviderId | null>(provider);
+  const [selected, setSelected] = useState<ConnectProviderId | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showKey, setShowKey] = useState(false);
@@ -96,6 +94,21 @@ export function ConnectProvider({
   useEffect(() => {
     if (selected) aliasRef.current?.focus();
   }, [selected]);
+
+  const choose = (id: ConnectProviderId) => {
+    setSelected(id);
+    setError(null);
+    setShowKey(false);
+  };
+
+  const chooseAnother = () => {
+    setSelected(null);
+    setError(null);
+    setShowKey(false);
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLButtonElement>(".provider-option")?.focus();
+    });
+  };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -134,38 +147,110 @@ export function ConnectProvider({
     copy.flowStepVerify,
   ];
 
-  return (
-    <div className="connect-grid">
-      <div className="connect-main">
-        <section className="card panel-card">
-          <div className="panel-title">
-            <h3>{pick(copy.chooseProvider, language)}</h3>
-            <span className="meta">
-              {pick(copy.realAccountsReadonly, language)}
+  const side = (
+    <aside className="connect-side">
+      <section className="card panel-card">
+        <div className="panel-title">
+          <h3>{pick(copy.connectFlowTitle, language)}</h3>
+        </div>
+        <ol className="steps">
+          {flowSteps.map((label, index) => (
+            <li
+              key={label.en}
+              className={
+                index === stepIndex
+                  ? "step current"
+                  : index < stepIndex
+                    ? "step done"
+                    : "step"
+              }
+              aria-current={index === stepIndex ? "step" : undefined}
+            >
+              <span className="step-num" aria-hidden="true">
+                {index < stepIndex ? <Check size={12} /> : index + 1}
+              </span>
+              <strong>{pick(label, language)}</strong>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="card panel-card">
+        <div className="panel-title">
+          <h3>{pick(copy.securityTitle, language)}</h3>
+        </div>
+        <div>
+          <div className="info-row">
+            <span className="ir-label">
+              <Lock size={15} aria-hidden="true" />
+              {pick(copy.securityStorage, language)}
+            </span>
+            <span className="ir-val muted">
+              {pick(copy.securityStorageValue, language)}
             </span>
           </div>
-          <div className="provider-grid">
-            {connectProviders.map((item) => {
-              const isSelected = selected === item.id;
-              return (
+          <div className="info-row">
+            <span className="ir-label">
+              <Wifi size={15} aria-hidden="true" />
+              {pick(copy.securityNetwork, language)}
+            </span>
+            <span className="ir-val muted">
+              {pick(copy.securityNetworkValue, language)}
+            </span>
+          </div>
+          <div className="info-row">
+            <span className="ir-label">
+              <ShieldCheck size={15} aria-hidden="true" />
+              {pick(copy.securityRedirects, language)}
+            </span>
+            <span className="ir-val muted">
+              {pick(copy.securityRedirectsValue, language)}
+            </span>
+          </div>
+          <div className="info-row">
+            <span className="ir-label">
+              <Gauge size={15} aria-hidden="true" />
+              {pick(copy.securityBodyLimit, language)}
+            </span>
+            <span className="ir-val muted">
+              {pick(copy.securityBodyLimitValue, language)}
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <div className="card panel-card">
+        <div className="connect-note">
+          <span className="note-icon" aria-hidden="true">
+            <ShieldCheck size={15} />
+          </span>
+          <div>
+            <strong>{pick(copy.readOnlyNoteTitle, language)}</strong>
+            <p>{readOnlyNote(entry ? entry.name : null, language)}</p>
+          </div>
+        </div>
+      </div>
+    </aside>
+  );
+
+  if (!entry) {
+    return (
+      <div className="connect-grid">
+        <div className="connect-main">
+          <section className="card panel-card" data-enter>
+            <div className="panel-title">
+              <h3>{pick(copy.chooseProvider, language)}</h3>
+              <span className="meta">
+                {pick(copy.realAccountsReadonly, language)}
+              </span>
+            </div>
+            <div className="provider-grid">
+              {connectProviders.map((item) => (
                 <button
                   key={item.id}
                   type="button"
-                  className={
-                    isSelected ? "provider-option selected" : "provider-option"
-                  }
-                  aria-pressed={isSelected}
-                  onClick={() => {
-                    setSelected(item.id as ConnectProviderId);
-                    setError(null);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      setSelected(item.id as ConnectProviderId);
-                      setError(null);
-                    }
-                  }}
+                  className="provider-option"
+                  onClick={() => choose(item.id as ConnectProviderId)}
                 >
                   <div className="po-head">
                     <div
@@ -178,8 +263,8 @@ export function ConnectProvider({
                       <strong>{item.name}</strong>
                       <span>{pick(item.tagline, language)}</span>
                     </div>
-                    <span className="po-check" aria-hidden="true">
-                      {isSelected && <Check size={13} />}
+                    <span className="po-arrow" aria-hidden="true">
+                      <ChevronRight size={15} />
                     </span>
                   </div>
                   <p className="po-desc">{pick(item.desc, language)}</p>
@@ -196,232 +281,166 @@ export function ConnectProvider({
                     </span>
                   </div>
                 </button>
-              );
-            })}
-          </div>
-          <div className="planned-block">
-            <div className="label">
-              {pick(copy.moreProvidersPlanned, language)}
-            </div>
-            <div className="planned-list">
-              {plannedProviders.map((item) => (
-                <span className="planned-chip" key={item.name}>
-                  {item.name} · {pick(item.note, language)}
-                </span>
               ))}
             </div>
-          </div>
-        </section>
-
-        <section className="card form-card">
-          <div className="form-head">
-            <h2>
-              {entry
-                ? connectTitle(entry.name, language)
-                : pick(copy.accountDetailsHead, language)}
-            </h2>
-            {entry ? (
-              <span className="chip amber">
-                {pick(copy.experimentalAccess, language)}
-              </span>
-            ) : (
-              <span className="meta">{pick(copy.stepTwo, language)}</span>
-            )}
-          </div>
-          {entry ? (
-            <form
-              className="connect-form"
-              noValidate
-              onSubmit={(event) => void submit(event)}
-            >
-              <div className="field">
-                <label htmlFor="connect-alias">
-                  {pick(copy.account_alias, language)}
-                  <span className="opt">{pick(copy.aliasOpt, language)}</span>
-                </label>
-                <div className="input-wrap">
-                  <Edit3 size={15} className="icon" aria-hidden="true" />
-                  <input
-                    ref={aliasRef}
-                    id="connect-alias"
-                    className="input"
-                    name="alias"
-                    type="text"
-                    maxLength={100}
-                    autoComplete="off"
-                    aria-label={pick(copy.account_alias, language)}
-                    placeholder={pick(copy.aliasPlaceholder, language)}
-                  />
-                </div>
+            <div className="planned-block">
+              <div className="label">
+                {pick(copy.moreProvidersPlanned, language)}
               </div>
-              <div className="field">
-                <label htmlFor="connect-api-key">
-                  {pick(copy.apiKeyLabel, language)}
-                  <span className="opt">{pick(copy.keyOpt, language)}</span>
-                </label>
-                <div className="input-wrap has-toggle">
-                  <KeyRound size={15} className="icon" aria-hidden="true" />
-                  <input
-                    ref={keyRef}
-                    id="connect-api-key"
-                    className="input"
-                    name="apiKey"
-                    type={showKey ? "text" : "password"}
-                    maxLength={4096}
-                    autoComplete="off"
-                    spellCheck={false}
-                    aria-label={pick(copy.apiKeyLabel, language)}
-                    aria-describedby="connect-key-help"
-                    placeholder={pick(copy.keyPlaceholder, language)}
-                  />
-                  <button
-                    type="button"
-                    className="input-toggle"
-                    aria-label={
-                      showKey
-                        ? pick(copy.hideKey, language)
-                        : pick(copy.showKey, language)
-                    }
-                    onClick={() => setShowKey((visible) => !visible)}
-                  >
-                    {showKey ? (
-                      <EyeOff size={16} aria-hidden="true" />
-                    ) : (
-                      <Eye size={16} aria-hidden="true" />
-                    )}
-                  </button>
-                </div>
-                <div className="field-help" id="connect-key-help">
-                  {pick(copy.keyHelp, language)}
-                </div>
+              <div className="planned-list">
+                {plannedProviders.map((item) => (
+                  <span className="planned-chip" key={item.name}>
+                    {item.name} · {pick(item.note, language)}
+                  </span>
+                ))}
               </div>
-              {error && (
-                <div className="banner danger" role="alert">
-                  <AlertTriangle size={15} aria-hidden="true" />
-                  <div>
-                    <strong>{pick(copy.verificationFailed, language)}</strong>
-                    <span>{error}</span>
-                  </div>
-                </div>
-              )}
-              <div className="form-foot">
-                <div className="form-actions">
-                  <button
-                    type="submit"
-                    className="btn btn-primary"
-                    disabled={submitting}
-                  >
-                    <ShieldCheck size={15} aria-hidden="true" />
-                    {submitting
-                      ? pick(copy.connecting, language)
-                      : pick(copy.verify_and_connect, language)}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    onClick={onClose}
-                    disabled={submitting}
-                  >
-                    {pick(copy.cancel, language)}
-                  </button>
-                </div>
-              </div>
-            </form>
-          ) : (
-            <div className="picker-empty">
-              <div className="empty-icon" aria-hidden="true">
-                <KeyRound size={22} />
-              </div>
-              <h4>{pick(copy.pickerEmptyTitle, language)}</h4>
-              <p>{pick(copy.pickerEmptyBody, language)}</p>
             </div>
-          )}
+            <div className="chooser-actions">
+              <button type="button" className="btn btn-ghost" onClick={onClose}>
+                {pick(copy.cancel, language)}
+              </button>
+            </div>
+          </section>
+        </div>
+        {side}
+      </div>
+    );
+  }
+
+  return (
+    <div className="connect-grid">
+      <div className="connect-main">
+        <section className="card form-card" data-enter>
+          <div className="form-head">
+            <div className="form-title-stack">
+              <button
+                type="button"
+                className="provider-switch"
+                onClick={chooseAnother}
+                disabled={submitting}
+              >
+                <ArrowLeft size={13} aria-hidden="true" />
+                {pick(copy.chooseAnotherProvider, language)}
+              </button>
+              <h2>{connectTitle(entry.name, language)}</h2>
+            </div>
+            <span className="chip amber">
+              {pick(copy.experimentalAccess, language)}
+            </span>
+          </div>
+          <div className="chosen-provider">
+            <div
+              className={`provider-mark sm mark-${entry.mark}`}
+              aria-hidden="true"
+            >
+              {entry.letter}
+            </div>
+            <div>
+              <strong>{pick(entry.tagline, language)}</strong>
+              <p>{pick(entry.desc, language)}</p>
+            </div>
+          </div>
+          <form
+            className="connect-form"
+            noValidate
+            onSubmit={(event) => void submit(event)}
+          >
+            <div className="field">
+              <label htmlFor="connect-alias">
+                {pick(copy.account_alias, language)}
+                <span className="opt">{pick(copy.aliasOpt, language)}</span>
+              </label>
+              <div className="input-wrap">
+                <Edit3 size={15} className="icon" aria-hidden="true" />
+                <input
+                  ref={aliasRef}
+                  id="connect-alias"
+                  className="input"
+                  name="alias"
+                  type="text"
+                  maxLength={100}
+                  autoComplete="off"
+                  aria-label={pick(copy.account_alias, language)}
+                  placeholder={pick(copy.aliasPlaceholder, language)}
+                />
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="connect-api-key">
+                {pick(copy.apiKeyLabel, language)}
+                <span className="opt">{pick(copy.keyOpt, language)}</span>
+              </label>
+              <div className="input-wrap has-toggle">
+                <KeyRound size={15} className="icon" aria-hidden="true" />
+                <input
+                  ref={keyRef}
+                  id="connect-api-key"
+                  className="input"
+                  name="apiKey"
+                  type={showKey ? "text" : "password"}
+                  maxLength={4096}
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-label={pick(copy.apiKeyLabel, language)}
+                  aria-describedby="connect-key-help"
+                  placeholder={pick(copy.keyPlaceholder, language)}
+                />
+                <button
+                  type="button"
+                  className="input-toggle"
+                  aria-label={
+                    showKey
+                      ? pick(copy.hideKey, language)
+                      : pick(copy.showKey, language)
+                  }
+                  onClick={() => setShowKey((visible) => !visible)}
+                >
+                  {showKey ? (
+                    <EyeOff size={16} aria-hidden="true" />
+                  ) : (
+                    <Eye size={16} aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+              <div className="field-help" id="connect-key-help">
+                {pick(copy.keyHelp, language)}
+              </div>
+            </div>
+            {error && (
+              <div className="banner danger" role="alert">
+                <AlertTriangle size={15} aria-hidden="true" />
+                <div>
+                  <strong>{pick(copy.verificationFailed, language)}</strong>
+                  <span>{error}</span>
+                </div>
+              </div>
+            )}
+            <div className="form-foot">
+              <div className="form-actions">
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={submitting}
+                >
+                  <ShieldCheck size={15} aria-hidden="true" />
+                  {submitting
+                    ? pick(copy.connecting, language)
+                    : pick(copy.verify_and_connect, language)}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={onClose}
+                  disabled={submitting}
+                >
+                  {pick(copy.cancel, language)}
+                </button>
+              </div>
+            </div>
+          </form>
         </section>
       </div>
-
-      <aside className="connect-side">
-        <section className="card panel-card">
-          <div className="panel-title">
-            <h3>{pick(copy.connectFlowTitle, language)}</h3>
-          </div>
-          <ol className="steps">
-            {flowSteps.map((label, index) => (
-              <li
-                key={label.en}
-                className={
-                  index === stepIndex
-                    ? "step current"
-                    : index < stepIndex
-                      ? "step done"
-                      : "step"
-                }
-                aria-current={index === stepIndex ? "step" : undefined}
-              >
-                <span className="step-num" aria-hidden="true">
-                  {index < stepIndex ? <Check size={12} /> : index + 1}
-                </span>
-                <strong>{pick(label, language)}</strong>
-              </li>
-            ))}
-          </ol>
-        </section>
-
-        <section className="card panel-card">
-          <div className="panel-title">
-            <h3>{pick(copy.securityTitle, language)}</h3>
-          </div>
-          <div>
-            <div className="info-row">
-              <span className="ir-label">
-                <Lock size={15} aria-hidden="true" />
-                {pick(copy.securityStorage, language)}
-              </span>
-              <span className="ir-val muted">
-                {pick(copy.securityStorageValue, language)}
-              </span>
-            </div>
-            <div className="info-row">
-              <span className="ir-label">
-                <Wifi size={15} aria-hidden="true" />
-                {pick(copy.securityNetwork, language)}
-              </span>
-              <span className="ir-val muted">
-                {pick(copy.securityNetworkValue, language)}
-              </span>
-            </div>
-            <div className="info-row">
-              <span className="ir-label">
-                <ShieldCheck size={15} aria-hidden="true" />
-                {pick(copy.securityRedirects, language)}
-              </span>
-              <span className="ir-val muted">
-                {pick(copy.securityRedirectsValue, language)}
-              </span>
-            </div>
-            <div className="info-row">
-              <span className="ir-label">
-                <Gauge size={15} aria-hidden="true" />
-                {pick(copy.securityBodyLimit, language)}
-              </span>
-              <span className="ir-val muted">
-                {pick(copy.securityBodyLimitValue, language)}
-              </span>
-            </div>
-          </div>
-        </section>
-
-        <div className="card panel-card">
-          <div className="connect-note">
-            <span className="note-icon" aria-hidden="true">
-              <ShieldCheck size={15} />
-            </span>
-            <div>
-              <strong>{pick(copy.readOnlyNoteTitle, language)}</strong>
-              <p>{readOnlyNote(entry ? entry.name : null, language)}</p>
-            </div>
-          </div>
-        </div>
-      </aside>
+      {side}
     </div>
   );
 }

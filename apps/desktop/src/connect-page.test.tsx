@@ -1,10 +1,13 @@
 /**
- * R3-connect-v3 acceptance tests (frontend mock level):
- * exactly two selectable provider cards (DeepSeek / OpenRouter) with pressed
- * semantics, a static planned block with no click handling and no demo card,
- * the select → fill → verify flow through the typed IPC (never
+ * R3-connect-v3 / chooser-flow acceptance tests (frontend mock level):
+ * the connect view is a dedicated provider-chooser page (exactly two
+ * selectable providers DeepSeek / OpenRouter, a static planned block with no
+ * click handling, no demo card, no credential form on the chooser), and
+ * choosing a provider navigates to its credential form page. Covers the
+ * select → fill → verify flow through the typed IPC (never
  * add_account("demo")), inputs cleared on submit with no key echo, the
- * advancing step indicator, cancel/keyboard affordances and zh/en copy.
+ * advancing step indicator, Change provider / Cancel / Back affordances and
+ * zh/en copy.
  */
 import {
   cleanup,
@@ -41,6 +44,8 @@ vi.mock("./ipc", () => ({
     addAccount: vi.fn(),
     updateAccount: vi.fn(),
     removeAccount: vi.fn(),
+    loadDemo: vi.fn(),
+    removeDemo: vi.fn(),
     refresh: vi.fn(),
     hidePanel: vi.fn(),
     showDashboard: vi.fn(),
@@ -66,7 +71,7 @@ const connected: AccountSummary = {
 };
 
 function mount(accounts: Overview["accounts"] = []) {
-  vi.mocked(ipc.getOverview).mockResolvedValue({ demo: true, accounts });
+  vi.mocked(ipc.getOverview).mockResolvedValue({ demo: false, accounts });
   vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
   vi.mocked(ipc.listAccounts).mockResolvedValue([]);
   vi.mocked(ipc.listProviders).mockResolvedValue([]);
@@ -75,13 +80,17 @@ function mount(accounts: Overview["accounts"] = []) {
   return render(<App />);
 }
 
-async function openConnectPage() {
+function openConnectPage() {
   fireEvent.click(
     within(
       screen.getByRole("navigation", { name: "Primary navigation" }),
     ).getByRole("button", { name: "Connect account" }),
   );
-  await screen.findByRole("heading", { name: "Choose a provider" });
+  return screen.findByRole("heading", { name: "Choose a provider" });
+}
+
+function overviewHeading() {
+  return screen.findByRole("heading", { level: 1, name: "Dashboard" });
 }
 
 function providerCards(): HTMLButtonElement[] {
@@ -94,7 +103,7 @@ function stepItems(): HTMLElement[] {
   return Array.from(document.querySelectorAll<HTMLElement>(".steps .step"));
 }
 
-test("the picker offers exactly two selectable providers plus a static planned block", async () => {
+test("the chooser page offers exactly two selectable providers plus a static planned block", async () => {
   mount();
   await openConnectPage();
 
@@ -104,8 +113,15 @@ test("the picker offers exactly two selectable providers plus a static planned b
     expect.stringContaining("DeepSeek"),
     expect.stringContaining("OpenRouter"),
   ]);
-  expect(cards[0]).toHaveAttribute("aria-pressed", "false");
-  expect(cards[1]).toHaveAttribute("aria-pressed", "false");
+  for (const card of cards) {
+    expect(card.tagName).toBe("BUTTON");
+    expect(card).toHaveAttribute("type", "button");
+  }
+
+  // The chooser is a dedicated page step: no credential form is laid out yet.
+  expect(document.querySelector(".form-card")).toBeNull();
+  expect(screen.queryByLabelText("API Key")).toBeNull();
+  expect(screen.queryByLabelText("Account alias")).toBeNull();
 
   // planned vendors are static chips — spans, never buttons, no click handler
   const planned = document.querySelector(".planned-block");
@@ -125,19 +141,14 @@ test("the picker offers exactly two selectable providers plus a static planned b
   expect(ipc.addAccount).not.toHaveBeenCalled();
 });
 
-test("selecting a provider marks it pressed, shows the check and opens the form", async () => {
+test("choosing a provider opens its credential form page and Change provider returns", async () => {
   mount();
   await openConnectPage();
-  const [deepseek, openrouter] = providerCards();
+  fireEvent.click(screen.getByRole("button", { name: /OpenRouter/ }));
 
-  fireEvent.click(openrouter);
-  expect(openrouter).toHaveAttribute("aria-pressed", "true");
-  expect(openrouter.className).toContain("selected");
-  expect(openrouter.querySelector(".po-check svg")).not.toBeNull();
-  expect(deepseek).toHaveAttribute("aria-pressed", "false");
-  expect(deepseek.querySelector(".po-check svg")).toBeNull();
-
-  // form head carries the provider title and the experimental chip
+  // the chooser is replaced by the form page — no flat provider cards remain
+  expect(providerCards()).toHaveLength(0);
+  expect(document.querySelector(".planned-block")).toBeNull();
   const head = document.querySelector(".form-head");
   if (!head) throw new Error("form head missing");
   expect(head.textContent).toContain("Connect OpenRouter");
@@ -149,6 +160,14 @@ test("selecting a provider marks it pressed, shows the check and opens the form"
   expect(
     screen.getByRole("button", { name: "Verify and connect" }),
   ).toBeInTheDocument();
+
+  // Change provider returns to the chooser page (and not the overview)
+  fireEvent.click(screen.getByRole("button", { name: "Change provider" }));
+  expect(
+    await screen.findByRole("heading", { name: "Choose a provider" }),
+  ).toBeInTheDocument();
+  expect(providerCards()).toHaveLength(2);
+  expect(screen.queryByLabelText("API Key")).toBeNull();
 });
 
 test("the step indicator advances with the connect flow", async () => {
@@ -183,15 +202,13 @@ test("the step indicator advances with the connect flow", async () => {
   expect(screen.getByRole("button", { name: "Connecting…" })).toBeDisabled();
 
   finish?.();
-  await screen.findByRole("heading", {
-    name: "A clearer view of your quotas.",
-  });
+  await overviewHeading();
 });
 
 test("verify and connect uses the typed IPC and clears both inputs", async () => {
   mount();
   await openConnectPage();
-  fireEvent.click(providerCards()[0]); // DeepSeek
+  fireEvent.click(screen.getByRole("button", { name: /DeepSeek/ }));
 
   fireEvent.change(screen.getByLabelText("Account alias"), {
     target: { value: "Personal" },
@@ -210,9 +227,7 @@ test("verify and connect uses the typed IPC and clears both inputs", async () =>
   expect(key).toHaveValue("");
   // the connect flow never creates accounts itself — no ghost demo account
   expect(ipc.addAccount).not.toHaveBeenCalled();
-  await screen.findByRole("heading", {
-    name: "A clearer view of your quotas.",
-  });
+  await overviewHeading();
 });
 
 test("a rejected key shows the error banner without echoing the key", async () => {
@@ -223,7 +238,7 @@ test("a rejected key shows the error banner without echoing the key", async () =
     code: "auth_required",
     message: "OpenRouter rejected the API key",
   });
-  fireEvent.click(providerCards()[1]); // OpenRouter
+  fireEvent.click(screen.getByRole("button", { name: /OpenRouter/ }));
 
   fireEvent.change(screen.getByLabelText("Account alias"), {
     target: { value: "Personal" },
@@ -245,20 +260,22 @@ test("a rejected key shows the error banner without echoing the key", async () =
   ).toBeInTheDocument();
 });
 
-test("cancel returns to the overview", async () => {
+test("cancel and the top-bar back arrow return to the overview", async () => {
   mount();
   await openConnectPage();
-  fireEvent.click(providerCards()[0]);
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  await screen.findByRole("heading", {
-    name: "A clearer view of your quotas.",
-  });
+  await overviewHeading();
+
+  await openConnectPage();
+  fireEvent.click(screen.getByRole("button", { name: /DeepSeek/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  await overviewHeading();
 });
 
 test("the key visibility toggle reveals and hides the key", async () => {
   mount();
   await openConnectPage();
-  fireEvent.click(providerCards()[0]);
+  fireEvent.click(screen.getByRole("button", { name: /DeepSeek/ }));
   const key = screen.getByLabelText("API Key");
   expect(key).toHaveAttribute("type", "password");
 
@@ -270,22 +287,28 @@ test("the key visibility toggle reveals and hides the key", async () => {
   expect(key).toHaveAttribute("type", "password");
 });
 
-test("the provider cards are keyboard operable", async () => {
+test("the provider cards are keyboard-operable native buttons", async () => {
   mount();
   await openConnectPage();
-  const [deepseek, openrouter] = providerCards();
+  const deepseek = providerCards()[0];
 
   deepseek.focus();
   expect(deepseek).toHaveFocus();
-  fireEvent.keyDown(deepseek, { key: "Enter" });
-  expect(deepseek).toHaveAttribute("aria-pressed", "true");
+  // native button: Enter/Space activation arrives as a click
+  fireEvent.click(deepseek);
+  expect(providerCards()).toHaveLength(0);
+  expect(
+    screen.getByRole("heading", { name: "Connect DeepSeek" }),
+  ).toBeInTheDocument();
 
-  fireEvent.keyDown(openrouter, { key: " " });
-  expect(openrouter).toHaveAttribute("aria-pressed", "true");
-  expect(deepseek).toHaveAttribute("aria-pressed", "false");
+  // returning to the chooser restores real buttons, none of them pressed-toggles
+  fireEvent.click(screen.getByRole("button", { name: "Change provider" }));
+  await screen.findByRole("heading", { name: "Choose a provider" });
+  expect(providerCards()).toHaveLength(2);
+  expect(document.querySelector("[aria-pressed]")).toBeNull();
 });
 
-test("zh copy renders across the picker, form and right column", async () => {
+test("zh copy renders across the chooser, form and right column", async () => {
   mount();
   // switch to zh via settings, then open the connect page
   fireEvent.click(
@@ -318,6 +341,9 @@ test("zh copy renders across the picker, form and right column", async () => {
     screen.getByRole("button", { name: "验证并连接" }),
   ).toBeInTheDocument();
   expect(screen.getByLabelText("账户名称")).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "更换供应商" }),
+  ).toBeInTheDocument();
 });
 
 test("the connect form keeps credentials out of web storage", async () => {
@@ -326,7 +352,7 @@ test("the connect form keeps credentials out of web storage", async () => {
   const setItem = vi.spyOn(Storage.prototype, "setItem");
   mount();
   await openConnectPage();
-  fireEvent.click(providerCards()[0]);
+  fireEvent.click(screen.getByRole("button", { name: /DeepSeek/ }));
   fireEvent.change(screen.getByLabelText("Account alias"), {
     target: { value: "Personal" },
   });
@@ -334,9 +360,7 @@ test("the connect form keeps credentials out of web storage", async () => {
     target: { value: "synthetic-storage-key" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Verify and connect" }));
-  await screen.findByRole("heading", {
-    name: "A clearer view of your quotas.",
-  });
+  await overviewHeading();
   expect(setItem).not.toHaveBeenCalled();
   expect(localStorage.length).toBe(0);
   expect(sessionStorage.length).toBe(0);

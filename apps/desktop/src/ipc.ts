@@ -28,6 +28,8 @@ export const ipc = {
     invoke<AccountSummary>("update_account", { accountId, input }),
   removeAccount: (accountId: string) =>
     invoke<boolean>("remove_account", { accountId }),
+  loadDemo: () => invoke<Overview>("load_demo"),
+  removeDemo: () => invoke<Overview>("remove_demo"),
   showDashboard: () => invoke<void>("show_dashboard"),
   hidePanel: () => invoke<void>("hide_panel"),
   setPanelPinned: (pinned: boolean) =>

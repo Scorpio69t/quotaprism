@@ -31,6 +31,8 @@ vi.mock("./ipc", () => ({
     listAccounts: vi.fn(),
     listProviders: vi.fn(),
     removeAccount: vi.fn(),
+    loadDemo: vi.fn(),
+    removeDemo: vi.fn(),
     refresh: vi.fn(),
     hidePanel: vi.fn(),
     showDashboard: vi.fn(),
@@ -317,9 +319,8 @@ test("switches language and applies the selected theme", async () => {
     ),
   );
   expect(
-    screen.getByRole("heading", { name: "更清晰地查看额度。" }),
+    screen.getByRole("heading", { level: 1, name: "仪表盘" }),
   ).toBeInTheDocument();
-  expect(screen.getByText("把所有限制集中在一处")).toBeInTheDocument();
 
   // theme lives in settings → appearance
   fireEvent.click(
@@ -338,23 +339,42 @@ test("switches language and applies the selected theme", async () => {
   expect(document.documentElement).toHaveAttribute("data-theme", "light");
 });
 
-test("shows an actionable empty account state", async () => {
+test("empty state offers connect and explicit demo loading — nothing is seeded", async () => {
   vi.mocked(ipc.getOverview).mockResolvedValue({
-    demo: true,
+    demo: false,
     accounts: [],
   });
   vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
+  vi.mocked(ipc.loadDemo).mockResolvedValue({ demo: true, accounts: [] });
   render(<App />);
 
-  expect(await screen.findByText("No accounts to show")).toBeInTheDocument();
+  expect(await screen.findByText("No accounts yet")).toBeInTheDocument();
   expect(
-    screen.getByText("Reload accounts or connect a provider account."),
+    screen.getByText(
+      "Connect a provider account, or load Demo data to get started.",
+    ),
   ).toBeInTheDocument();
+  // No demo accounts appear until the user asks for them.
+  expect(ipc.loadDemo).not.toHaveBeenCalled();
   const callCount = vi.mocked(ipc.getOverview).mock.calls.length;
-  fireEvent.click(screen.getByRole("button", { name: "Reload accounts" }));
+  fireEvent.click(screen.getByRole("button", { name: "Load demo data" }));
+  await waitFor(() => expect(ipc.loadDemo).toHaveBeenCalledTimes(1));
   await waitFor(() =>
     expect(ipc.getOverview).toHaveBeenCalledTimes(callCount + 1),
   );
+});
+
+test("demo banner can remove the explicit demo data again", async () => {
+  vi.mocked(ipc.getOverview).mockResolvedValue({
+    demo: true,
+    accounts: [mixedOverview.accounts[0]],
+  });
+  vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
+  vi.mocked(ipc.removeDemo).mockResolvedValue({ demo: false, accounts: [] });
+  render(<App />);
+  await screen.findByText("Sample", { selector: ".row-alias" });
+  fireEvent.click(screen.getByRole("button", { name: "Remove demo data" }));
+  await waitFor(() => expect(ipc.removeDemo).toHaveBeenCalledTimes(1));
 });
 
 test("shows stale cached data with its refresh error", async () => {
@@ -739,7 +759,12 @@ test("clears the key while connecting and loads the newly connected account", as
   );
   render(<App />);
   await screen.findByText("Sample", { selector: ".row-alias" });
-  fireEvent.click(screen.getByRole("button", { name: "Connect OpenRouter" }));
+  fireEvent.click(
+    within(screen.getByRole("banner")).getByRole("button", {
+      name: "Add account",
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: /OpenRouter/ }));
   expect(screen.getByLabelText("Account alias")).toHaveFocus();
   fireEvent.change(screen.getByLabelText("Account alias"), {
     target: { value: " Personal " },
@@ -771,7 +796,12 @@ test("reports a rejected key without displaying or retaining the key", async () 
   });
   render(<App />);
   await screen.findByText("Personal", { selector: ".row-alias" });
-  fireEvent.click(screen.getByRole("button", { name: "Connect OpenRouter" }));
+  fireEvent.click(
+    within(screen.getByRole("banner")).getByRole("button", {
+      name: "Add account",
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: /OpenRouter/ }));
   fireEvent.change(screen.getByLabelText("Account alias"), {
     target: { value: "Another" },
   });
@@ -800,7 +830,12 @@ test("connects DeepSeek using the dedicated command and clears the key", async (
   });
   render(<App />);
   await screen.findByText("Personal", { selector: ".row-alias" });
-  fireEvent.click(screen.getByRole("button", { name: "Connect DeepSeek" }));
+  fireEvent.click(
+    within(screen.getByRole("banner")).getByRole("button", {
+      name: "Add account",
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: /DeepSeek/ }));
   expect(screen.getByText(/Reads official account balances/)).toBeVisible();
   fireEvent.change(screen.getByLabelText("Account alias"), {
     target: { value: "Personal" },
@@ -1136,7 +1171,37 @@ test("switches shell views from the icon rail and marks the active nav item", as
 
   fireEvent.click(within(railNav).getByRole("button", { name: "Overview" }));
   expect(
-    screen.getByRole("heading", { name: "A clearer view of your quotas." }),
+    screen.getByRole("heading", { level: 1, name: "Dashboard" }),
+  ).toBeInTheDocument();
+});
+
+test("the dashboard has no flat provider buttons; Add account opens the chooser page", async () => {
+  vi.mocked(ipc.getOverview).mockResolvedValue(mixedOverview);
+  vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
+  render(<App />);
+  await screen.findByText("Sample", { selector: ".row-alias" });
+  expect(screen.queryByRole("button", { name: "Connect DeepSeek" })).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Connect OpenRouter" }),
+  ).toBeNull();
+
+  fireEvent.click(
+    within(screen.getByRole("banner")).getByRole("button", {
+      name: "Add account",
+    }),
+  );
+  expect(
+    screen.getByRole("heading", { name: "Choose a provider" }),
+  ).toBeInTheDocument();
+  // the chooser page is a distinct step: provider cards, no credential form yet
+  expect(screen.queryByLabelText("API Key")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /OpenRouter/ }));
+  expect(
+    screen.getByRole("heading", { name: "Connect OpenRouter" }),
+  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Change provider" }));
+  expect(
+    screen.getByRole("heading", { name: "Choose a provider" }),
   ).toBeInTheDocument();
 });
 
@@ -1299,7 +1364,7 @@ test("locate from a non-overview view switches to overview and focuses the row",
 
   // the row only exists on the overview view — locating must switch there
   expect(
-    screen.getByRole("heading", { name: "A clearer view of your quotas." }),
+    screen.getByRole("heading", { level: 1, name: "Dashboard" }),
   ).toBeInTheDocument();
   expect(
     screen.getByRole("button", { name: "Show details for Nova, Second" }),
@@ -1744,7 +1809,7 @@ test("loading state renders the layout-preserving skeleton", async () => {
 });
 
 test("hero empty state offers add-account and load-demo alongside the list empty card", async () => {
-  vi.mocked(ipc.getOverview).mockResolvedValue({ demo: true, accounts: [] });
+  vi.mocked(ipc.getOverview).mockResolvedValue({ demo: false, accounts: [] });
   vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
   render(<App />);
   expect(await screen.findByText("No accounts yet")).toBeInTheDocument();
@@ -1753,8 +1818,12 @@ test("hero empty state offers add-account and load-demo alongside the list empty
       "Connect a read-only provider account, or load offline demo data to explore the overview.",
     ),
   ).toBeInTheDocument();
-  // the list empty card copy stays (legacy suite locks it)
-  expect(screen.getByText("No accounts to show")).toBeInTheDocument();
+  // the list empty card copy stays (single line, prototype dashboard-empty)
+  expect(
+    screen.getByText(
+      "Connect a provider account, or load Demo data to get started.",
+    ),
+  ).toBeInTheDocument();
 });
 
 test("tray panel rows expand with source details, balances and the low line", async () => {

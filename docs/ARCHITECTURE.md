@@ -79,10 +79,10 @@ SQLite 单库，开启 foreign_keys，WAL 在目标平台验证；单写入队�
 | notification_state | account_id, window_id, cycle_fingerprint, threshold, last_sent; 唯一组合 |
 | subscriptions（P1） | id, account_id, price_decimal, currency, renewal_at, billing_interval |
 
-当前 SQLite 保存账户及最近成功规范化快照，包括 Demo；不保存原始 HTTP 响应或密钥。新账户和首个快照事务写入；刷新只更新仍存在的账户，避免删除竞争后重建。凭据删除与 SQLite 删除不能原子化，可恢复操作记录和重试尚未实现。上述其他表及 v0.2 历史策略是目标，不代表均已创建。
+当前 SQLite 保存账户及最近成功规范化快照。Demo 不随启动或刷新自动注入：仅在用户通过空态「加载 Demo 数据」显式调用 `load_demo` 时临时写入供本次会话预览，`remove_demo` 可立即清除；应用启动时还会清除旧版本遗留的 Demo 账户，Demo 不写入真实历史。不保存原始 HTTP 响应或密钥。新账户和首个快照事务写入；刷新只更新仍存在的账户，避免删除竞争后重建。凭据删除与 SQLite 删除不能原子化，可恢复操作记录和重试尚未实现。上述其他表及 v0.2 历史策略是目标，不代表均已创建。
 
 ## IPC 设计
-当前 IPC 使用 `PublicError { code, message }` 和生成的 DTO；`connect_deepseek(alias, api_key)` 与 `connect_openrouter(alias, api_key)` 仅用于新密钥提交，不提供已保存密钥读取。连接、删除及手动刷新通过账户/刷新事件通知窗口；刷新状态带进程内递增 revision。以下为建议契约，未列为已实现的命令和扩展错误字段仍是目标：
+当前 IPC 使用 `PublicError { code, message }` 和生成的 DTO；`connect_deepseek(alias, api_key)` 与 `connect_openrouter(alias, api_key)` 仅用于新密钥提交，不提供已保存密钥读取。连接、删除及手动刷新通过账户/刷新事件通知窗口；刷新状态带进程内递增 revision。`load_demo` / `remove_demo` 是显式 Demo 预览入口，启动与刷新路径不会自动生成 Demo 账户。以下为建议契约，未列为已实现的命令和扩展错误字段仍是目标：
 | Command | 入参 | 出参 |
 |---|---|---|
 | list_providers | none | ProviderSummary[] |
@@ -95,7 +95,7 @@ SQLite 单库，开启 foreign_keys，WAL 在目标平台验证；单写入队�
 | get_overview | none | OverviewDto |
 | refresh_accounts | account_ids? | RefreshAccepted（operation ID） |
 | get_settings / update_settings | none / patch | Settings |
-| enter_demo / exit_demo | none | DemoState |
+| load_demo / remove_demo | none | Overview（已实现；显式加载/移除会话语义 Demo 账户） |
 
 事件 `quota://updated`（account_id, revision）、`refresh://state`、`accounts://changed`；事件只做 UI 失效通知，UI 查询最新 DTO。首次订阅后获取最新 revision，处理乱序。IPC 权限限制到本地窗口，不开放任意 shell、文件路径、网络 URL 或凭据读取。UI 无法调用未来网关。
 

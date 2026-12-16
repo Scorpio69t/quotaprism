@@ -49,6 +49,8 @@ vi.mock("./ipc", () => ({
     addAccount: vi.fn(),
     updateAccount: vi.fn(),
     removeAccount: vi.fn(),
+    loadDemo: vi.fn(),
+    removeDemo: vi.fn(),
     refresh: vi.fn(),
     hidePanel: vi.fn(),
     showDashboard: vi.fn(),
@@ -103,7 +105,7 @@ test("mounting a toast hands the entry to toastIn", () => {
 
 test("route changes drive enter() and the theme toggle drives themeFade()", async () => {
   mountApp();
-  await screen.findByText("No accounts to show");
+  await screen.findByText("No accounts yet");
   await waitFor(() => expect(motion.enter).toHaveBeenCalled());
   // settle first, then count: the loading transition also plays enter()
   vi.mocked(motion.enter).mockClear();
@@ -121,7 +123,7 @@ test("route changes drive enter() and the theme toggle drives themeFade()", asyn
 
 test("the search popover hands its panel to popoverIn", async () => {
   mountApp();
-  await screen.findByText("No accounts to show");
+  await screen.findByText("No accounts yet");
   fireEvent.click(screen.getByRole("button", { name: "Search accounts" }));
   expect(motion.popoverIn).toHaveBeenCalledTimes(1);
   const [panel, trigger] = vi.mocked(motion.popoverIn).mock.calls[0];
@@ -142,8 +144,8 @@ test("refresh in flight spins the glyph and stopping kills the spins", async () 
     revision: 1n,
   });
   mountApp();
-  await screen.findByText("No accounts to show");
-  expect(motion.spin).toHaveBeenCalledTimes(1);
+  await screen.findByText("No accounts yet");
+  await waitFor(() => expect(motion.spin).toHaveBeenCalledTimes(1));
   expect(vi.mocked(motion.spin).mock.calls[0][0]?.nodeName).toBe("svg");
   cleanup();
   expect(motion.killSpins).toHaveBeenCalled();

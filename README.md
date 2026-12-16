@@ -52,7 +52,7 @@ pnpm test
 pnpm build
 ```
 
-The demo contains fictional data and needs no credentials. Close the dashboard to hide it; quit from the tray menu. English/Chinese and system/light/dark appearance can be selected separately in each window. After changing Rust DTOs, run `cargo run -p prism-core --example export_types`; the Rust tests check the generated file. Platform limitations are recorded in the [implementation plan](docs/IMPLEMENTATION.md).
+A fresh install starts with no accounts and no demo data. Demo data is fictional and opt-in: use **Load demo data** from the empty dashboard, and **Remove demo data** from the demo banner (it is also cleared on the next launch). Close the dashboard to hide it; quit from the tray menu. English/Chinese and system/light/dark appearance can be selected separately in each window. After changing Rust DTOs, run `cargo run -p prism-core --example export_types`; the Rust tests check the generated file. Platform limitations are recorded in the [implementation plan](docs/IMPLEMENTATION.md).
 
 ### 构建与安装（Windows）
 
@@ -69,7 +69,7 @@ pnpm tauri dev
 pnpm tauri build
 ```
 
-产物位于 `apps/desktop/src-tauri/target/release/bundle/`：
+产物位于仓库根目录的 `target/release/bundle/`（应用可执行文件为 `target/release/quotaprism-desktop.exe`）：
 
 | 文件 | 说明 |
 | --- | --- |
@@ -87,7 +87,7 @@ pnpm tauri build
 
 ### Experimental DeepSeek account
 
-In the dashboard, choose **Connect DeepSeek**, enter an alias and your DeepSeek platform API key locally, then select **Verify and connect**. The app reads account balances from the official API and displays available, granted and topped-up balances separately by currency, without inventing quota percentages. It stores the key in the system credential store and sends no model requests. A limited authorized Windows check has passed; the connector remains experimental pending broader lifecycle and cross-platform validation.
+In the dashboard, select **Add account** to open the provider chooser, choose **DeepSeek**, enter an alias and your DeepSeek platform API key locally, then select **Verify and connect**. The app reads account balances from the official API and displays available, granted and topped-up balances separately by currency, without inventing quota percentages. It stores the key in the system credential store and sends no model requests. A limited authorized Windows check has passed; the connector remains experimental pending broader lifecycle and cross-platform validation.
 
 To run the production adapter's opt-in smoke test from the project root on Windows, enter the key at the hidden prompt, not in chat, command text or source files. Share only the pass/fail result and any sanitized error code:
 
@@ -108,7 +108,7 @@ The environment value is visible to the test process and potentially to other pr
 
 ### Experimental OpenRouter account
 
-In the dashboard, choose **Connect OpenRouter**, enter an alias and your own API key locally, then select **Verify and connect**. The app makes a read-only request to OpenRouter and stores the key in the system credential store; it does not send model requests. Saved quota snapshots and aliases are stored locally in SQLite. The connector is experimental until authorized live validation succeeds; see [provider details and limitations](docs/PROVIDERS.md).
+In the dashboard, select **Add account** to open the provider chooser, choose **OpenRouter**, enter an alias and your own API key locally, then select **Verify and connect**. The app makes a read-only request to OpenRouter and stores the key in the system credential store; it does not send model requests. Saved quota snapshots and aliases are stored locally in SQLite. The connector is experimental until authorized live validation succeeds; see [provider details and limitations](docs/PROVIDERS.md).
 
 To run the production adapter's opt-in smoke test on Windows, enter the key at the hidden prompt below, not in chat or source files. Share only the pass/fail result:
 
