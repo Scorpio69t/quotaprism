@@ -54,6 +54,37 @@ pnpm build
 
 The demo contains fictional data and needs no credentials. Close the dashboard to hide it; quit from the tray menu. English/Chinese and system/light/dark appearance can be selected separately in each window. After changing Rust DTOs, run `cargo run -p prism-core --example export_types`; the Rust tests check the generated file. Platform limitations are recorded in the [implementation plan](docs/IMPLEMENTATION.md).
 
+### 构建与安装（Windows）
+
+**开发模式**（热更新，不产生安装包，适合调试）：
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm tauri dev
+```
+
+**打包可安装程序**（release 编译 + 生成安装包）：
+
+```powershell
+pnpm tauri build
+```
+
+产物位于 `apps/desktop/src-tauri/target/release/bundle/`：
+
+| 文件 | 说明 |
+| --- | --- |
+| `nsis/QuotaPrism_0.1.0_x64-setup.exe` | NSIS 安装程序：双击安装，开始菜单创建 QuotaPrism |
+| `msi/QuotaPrism_0.1.0_x64_en-US.msi` | MSI 安装包（批量分发可用） |
+
+安装后从开始菜单启动。关闭主窗口只是隐藏到托盘（后台继续刷新），托盘菜单选「退出」才结束进程。卸载：在系统「已安装的应用」里移除 QuotaPrism。
+
+注意事项：
+
+- 首次打包要做 Rust release 编译，需数分钟；依赖已就绪后重新打包约 1 分钟。
+- CI 使用 `pnpm tauri build --no-bundle` 只编译不打包；本机安装请用完整的 `pnpm tauri build`。
+- 运行依赖 WebView2（Windows 10/11 通常自带；缺失时安装程序会提示引导安装）。
+- macOS 产物（.dmg）尚未经真机验证，见 [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) 未覆盖项。
+
 ### Experimental DeepSeek account
 
 In the dashboard, choose **Connect DeepSeek**, enter an alias and your DeepSeek platform API key locally, then select **Verify and connect**. The app reads account balances from the official API and displays available, granted and topped-up balances separately by currency, without inventing quota percentages. It stores the key in the system credential store and sends no model requests. A limited authorized Windows check has passed; the connector remains experimental pending broader lifecycle and cross-platform validation.
