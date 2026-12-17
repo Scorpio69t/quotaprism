@@ -159,6 +159,18 @@ test("mark classes: providerId wins, name is the fallback, unknown falls back to
   expect(markClassFor("openrouter", "Whatever")).toBe("mark-openrouter");
   expect(markClassFor(undefined, "DeepSeek")).toBe("mark-deepseek");
   expect(markClassFor(undefined, "OpenRouter")).toBe("mark-openrouter");
+  expect(markClassFor("kimi-code-cn", "Kimi Code (CN)")).toBe("mark-kimi");
+  expect(markClassFor("minimax-global", "MiniMax M Plan (Global)")).toBe(
+    "mark-minimax",
+  );
+  expect(markClassFor("glm-coding-cn", "GLM Coding Plan (CN)")).toBe(
+    "mark-glm",
+  );
+  expect(markClassFor("mimo-token-plan", "Xiaomi MiMo Token Plan")).toBe(
+    "mark-mimo",
+  );
+  expect(markClassFor(undefined, "Kimi Open Platform (CN)")).toBe("mark-kimi");
+  expect(markClassFor(undefined, "GLM Coding Plan (Global)")).toBe("mark-glm");
   expect(markClassFor(undefined, "Atlas Code")).toBe("mark-atlas");
   expect(markClassFor(undefined, "Nova Studio")).toBe("mark-nova");
   expect(markClassFor(undefined, "Orbit API")).toBe("mark-orbit");

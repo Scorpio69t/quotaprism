@@ -205,3 +205,15 @@
 .mark-openrouter {
   background: linear-gradient(145deg, #6366f1, #4338ca);
 }
+.mark-kimi {
+  background: linear-gradient(145deg, #34d399, #0f766e);
+}
+.mark-minimax {
+  background: linear-gradient(145deg, #f472b6, #be185d);
+}
+.mark-glm {
+  background: linear-gradient(145deg, #38bdf8, #0369a1);
+}
+.mark-mimo {
+  background: linear-gradient(145deg, #fb923c, #c2410c);
+}

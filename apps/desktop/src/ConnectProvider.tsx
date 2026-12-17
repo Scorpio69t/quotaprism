@@ -24,11 +24,9 @@ import {
   readOnlyNote,
 } from "./i18n";
 // F42: one Language type — imported from the dictionary module, never re-declared
-import type { Language } from "./i18n";
+import type { ConnectProviderId, Language } from "./i18n";
 import type { FormEvent } from "react";
 import { ipc } from "./ipc";
-
-export type ConnectProviderId = "deepseek" | "openrouter";
 
 function connectionError(
   reason: unknown,
@@ -69,12 +67,13 @@ type ConnectProviderProps = {
 
 /**
  * Connect flow (prototype views.js renderConnect + preview/connect-*.png):
- * step 1 is a dedicated provider-chooser page (exactly DeepSeek and OpenRouter
- * are selectable — no demo card; the remaining vendors are a static planned
- * block), step 2 is the credential form page for the chosen provider. A
- * "Change provider" action returns to the chooser; the top-bar back arrow and
- * Cancel return to the overview. Keys are cleared on submit and never
- * persisted.
+ * step 1 is a dedicated provider-chooser page (read-only providers come from
+ * the connectProviders catalog — no demo card; the remaining vendors are a
+ * static planned block), step 2 is the credential form page for the chosen
+ * provider, including a region choice for vendors whose China and Global
+ * accounts use separate keys and hosts. A "Change provider" action returns to
+ * the chooser; the top-bar back arrow and Cancel return to the overview. Keys
+ * are cleared on submit and never persisted.
  */
 export function ConnectProvider({
   language,
@@ -82,6 +81,7 @@ export function ConnectProvider({
   onConnected,
 }: ConnectProviderProps) {
   const [selected, setSelected] = useState<ConnectProviderId | null>(null);
+  const [regionId, setRegionId] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showKey, setShowKey] = useState(false);
@@ -96,13 +96,16 @@ export function ConnectProvider({
   }, [selected]);
 
   const choose = (id: ConnectProviderId) => {
+    const next = connectProviders.find((item) => item.id === id);
     setSelected(id);
+    setRegionId(next?.regions?.[0]?.id ?? "");
     setError(null);
     setShowKey(false);
   };
 
   const chooseAnother = () => {
     setSelected(null);
+    setRegionId("");
     setError(null);
     setShowKey(false);
     requestAnimationFrame(() => {
@@ -127,8 +130,10 @@ export function ConnectProvider({
     setError(null);
     setSubmitting(true);
     try {
-      if (entry.id === "deepseek") await ipc.connectDeepSeek(alias, key);
-      else await ipc.connectOpenRouter(alias, key);
+      const adapter =
+        entry.regions?.find((region) => region.id === regionId)?.adapter ??
+        entry.id;
+      await ipc.connectProvider(adapter, alias, key);
       await onConnected();
       onClose();
     } catch (reason) {
@@ -345,6 +350,36 @@ export function ConnectProvider({
             noValidate
             onSubmit={(event) => void submit(event)}
           >
+            {entry.regions && (
+              <fieldset className="field region-field">
+                <legend>{pick(copy.regionLabel, language)}</legend>
+                <div className="region-options">
+                  {entry.regions.map((region) => (
+                    <label
+                      key={region.id}
+                      className={
+                        regionId === region.id
+                          ? "region-option selected"
+                          : "region-option"
+                      }
+                    >
+                      <input
+                        type="radio"
+                        name="connect-region"
+                        value={region.id}
+                        checked={regionId === region.id}
+                        disabled={submitting}
+                        onChange={() => setRegionId(region.id)}
+                      />
+                      <span>{pick(region.label, language)}</span>
+                    </label>
+                  ))}
+                </div>
+                <div className="field-help">
+                  {pick(copy.regionHelp, language)}
+                </div>
+              </fieldset>
+            )}
             <div className="field">
               <label htmlFor="connect-alias">
                 {pick(copy.account_alias, language)}

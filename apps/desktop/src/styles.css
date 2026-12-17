@@ -4634,6 +4634,65 @@ p {
   font-size: 11px;
 }
 
+.region-field {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.region-field legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.region-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.region-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.region-option input {
+  margin: 0;
+  accent-color: var(--brand);
+}
+
+.region-option:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+}
+
+.region-option.selected {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--text-1);
+}
+
 .input-wrap {
   position: relative;
   display: flex;

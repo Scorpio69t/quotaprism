@@ -1,0 +1,17 @@
+{
+  "limits": [
+    {
+      "window": { "duration": 300, "timeUnit": "TIME_UNIT_MINUTE" },
+      "detail": {
+        "limit": "100",
+        "remaining": "67",
+        "resetTime": "2026-12-17T12:00:00Z"
+      }
+    }
+  ],
+  "usage": {
+    "limit": "100",
+    "remaining": "40",
+    "resetTime": "2026-12-20T00:00:00Z"
+  }
+}

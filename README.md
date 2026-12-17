@@ -8,7 +8,7 @@ A beautiful, local-first AI quota and subscription monitor, designed to evolve i
 
 ![Status](https://img.shields.io/badge/status-demo%20%2F%20pre--alpha-blue) ![License](https://img.shields.io/badge/license-MIT-green) ![Stack](https://img.shields.io/badge/stack-Rust%20%2B%20Tauri%202-orange)
 
-> **Project status:** development preview with a Windows smoke-tested demo and experimental, read-only DeepSeek balance and OpenRouter connectors. DeepSeek connection and manual refresh have passed an authorized Windows check; OpenRouter live authorization remains unverified. No installers have been released, and macOS runtime testing remains outstanding.
+> **Project status:** development preview with a Windows smoke-tested demo and experimental, read-only connectors for DeepSeek, OpenRouter, Kimi Code, Kimi Open Platform, MiniMax M Plan, GLM Coding Plan, Xiaomi MiMo balance and MiMo Token Plan. DeepSeek connection and manual refresh have passed an authorized Windows check; the new adapters and OpenRouter live authorization remain unverified. No installers have been released, and macOS runtime testing remains outstanding.
 
 ## Why QuotaPrism?
 
@@ -126,6 +126,12 @@ try {
 ```
 
 The environment value is visible to the test process and potentially to other processes with sufficient local access. The smoke test does not write the key to the app's credential store.
+
+### Experimental connections for more providers
+
+In **Add account**, choose **Kimi Code**, **Kimi Open Platform**, **MiniMax M Plan**, **GLM Coding Plan**, **Xiaomi MiMo** (pay-as-you-go balance, `sk-` key) or **MiMo Token Plan** (`tp-` key). Kimi, MiniMax and GLM ask for a China or Global account region in the form: the two sites use separate accounts and API keys. Like DeepSeek and OpenRouter, these adapters send only official read-only requests, store the key in the system credential store after verification, and keep snapshots and aliases in local SQLite. All remain experimental until authorized smoke with real accounts succeeds. Qwen/Bailian and Tencent Hunyuan/TokenHub are still planned: their quota queries require a console session or Aliyun OpenAPI AK/SK, and Tencent cloud API SecretId/SecretKey signing (TC3) respectively, so they are not exposed as single-API-key providers.
+
+Opt-in smoke environment variables and test names for each new adapter are listed in [provider docs](docs/PROVIDERS.md#多供应商适配器2026-12-17). Enter keys only at a hidden prompt into the test process; never paste them into chat, command text or source files.
 
 ## Architecture & documentation
 

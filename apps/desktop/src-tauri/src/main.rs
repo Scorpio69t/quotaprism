@@ -129,35 +129,26 @@ fn add_account(
 }
 
 #[tauri::command]
-async fn connect_openrouter(
+async fn connect_provider(
     app: tauri::AppHandle,
     state: State<'_, AccountAppState>,
+    provider_id: String,
     alias: String,
     api_key: String,
 ) -> Result<AccountSummary, PublicError> {
-    connect_credentialed(app, state.0.clone(), "openrouter", alias, api_key).await
-}
-
-#[tauri::command]
-async fn connect_deepseek(
-    app: tauri::AppHandle,
-    state: State<'_, AccountAppState>,
-    alias: String,
-    api_key: String,
-) -> Result<AccountSummary, PublicError> {
-    connect_credentialed(app, state.0.clone(), "deepseek", alias, api_key).await
+    connect_credentialed(app, state.0.clone(), provider_id, alias, api_key).await
 }
 
 async fn connect_credentialed(
     app: tauri::AppHandle,
     service: Arc<AccountService>,
-    provider_id: &'static str,
+    provider_id: String,
     alias: String,
     api_key: String,
 ) -> Result<AccountSummary, PublicError> {
     let worker = service.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        worker.connect_credentialed(provider_id, alias, api_key)
+        worker.connect_credentialed(&provider_id, alias, api_key)
     })
     .await
     .map_err(|_| worker_error())?;
@@ -726,8 +717,7 @@ fn main() {
             list_accounts,
             get_account,
             add_account,
-            connect_openrouter,
-            connect_deepseek,
+            connect_provider,
             update_account,
             remove_account,
             load_demo,

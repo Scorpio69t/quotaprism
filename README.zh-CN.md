@@ -6,7 +6,7 @@
 
 [English](README.md) · [开发路线](docs/ROADMAP.md) · [系统架构](docs/ARCHITECTURE.md) · [Agent 开发规范](AGENTS.md)
 
-> 当前为开发预览：已有 Windows 实测的离线 Demo、主窗口和托盘面板，以及实验性的 DeepSeek 余额和 OpenRouter 只读接入。DeepSeek 已通过 Windows 真实授权连接与手动刷新；OpenRouter 真实授权尚未验证。尚无发布安装包，macOS 运行时仍待实测。
+> 当前为开发预览：已有 Windows 实测的离线 Demo、主窗口和托盘面板，以及实验性的 DeepSeek、OpenRouter、Kimi Code、Kimi 开放平台、MiniMax M Plan、GLM Coding Plan、小米 MiMo 余额与 MiMo Token Plan 只读接入。DeepSeek 已通过 Windows 真实授权连接与手动刷新；其余新适配器与 OpenRouter 真实授权尚未验证。尚无发布安装包，macOS 运行时仍待实测。
 
 ## 为什么做这个项目
 
@@ -92,6 +92,12 @@ try {
 ```
 
 测试进程能够读取环境变量，具有足够本机权限的其他进程也可能读取；该测试不会将密钥写入应用凭据库。
+
+### 实验性连接更多供应商
+
+在「连接账户」中选择 **Kimi Code**、**Kimi Open Platform**、**MiniMax M Plan**、**GLM Coding Plan**、**Xiaomi MiMo**（按量余额，`sk-` Key）或 **MiMo Token Plan**（`tp-` Key）。Kimi、MiniMax、GLM 需在表单中选择国内站或国际站：两站账号与 API Key 相互独立。新适配器与 DeepSeek / OpenRouter 一样只发送官方只读请求，验证成功后密钥写入系统凭据库，快照与账户名称保存在本机 SQLite；在完成真实账户授权验证前均标记为实验性。通义千问 / 百炼与腾讯混元 / TokenHub 暂列为计划中：前者额度查询需要控制台会话或阿里云 OpenAPI AK/SK，后者需要云 API SecretId/SecretKey（TC3 签名），不以单一 API Key 接入。
+
+每个新适配器的可选真实 smoke 环境变量与测试名见 [供应商接入规范](docs/PROVIDERS.md#多供应商适配器2026-12-17)；密钥只通过隐藏输入进入当前测试进程，不要粘贴到聊天、命令文本或源文件中。
 
 ## 文档导航
 

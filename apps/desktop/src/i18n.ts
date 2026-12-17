@@ -489,6 +489,11 @@ export const copy = {
     en: "More providers are still gathering evidence or planned:",
   },
   chooseAnotherProvider: { zh: "更换供应商", en: "Change provider" },
+  regionLabel: { zh: "账号站点", en: "Account region" },
+  regionHelp: {
+    zh: "国内站与国际站的账号和 API Key 相互独立，请选择密钥所属站点。",
+    en: "China and Global accounts and API keys are independent; choose where the key was created.",
+  },
   experimentalAccess: { zh: "实验性接入", en: "Experimental" },
   aliasOpt: { zh: "仅本机展示", en: "Local display only" },
   aliasPlaceholder: {
@@ -664,6 +669,14 @@ export const connectErrors: Record<string, PairFn> = {
   event_error: () => ({
     zh: "账户已连接，但窗口未能更新，请重新加载。",
     en: "The account was connected, but the window could not update. Reload it.",
+  }),
+  no_active_plan: (p) => ({
+    zh: `${p} 未返回生效中的套餐额度，请确认使用的是套餐订阅 Key 且已开通对应套餐。`,
+    en: `${p} returned no active plan quota. Check that this is a subscription key with an active plan.`,
+  }),
+  provider_error: (p) => ({
+    zh: `${p} 返回了错误，请稍后重试。`,
+    en: `${p} returned an error. Try again later.`,
   }),
 };
 
@@ -914,8 +927,37 @@ export function moneyText(amount: string | null, currency: string): string {
 
 /* ---------- R3-connect-v3: provider picker data (views.js:747-771) ---------- */
 
-/** The only two selectable providers on the connect page. */
-export const connectProviders = [
+export type ConnectProviderId =
+  | "deepseek"
+  | "openrouter"
+  | "kimi-code"
+  | "kimi-open-platform"
+  | "minimax"
+  | "glm-coding"
+  | "mimo-balance"
+  | "mimo-token-plan";
+
+export type ConnectRegion = {
+  id: string;
+  adapter: string;
+  label: Pair;
+};
+
+export type ConnectProviderEntry = {
+  id: ConnectProviderId;
+  name: string;
+  mark: string;
+  letter: string;
+  tagline: Pair;
+  desc: Pair;
+  regions?: readonly ConnectRegion[];
+};
+
+const regionCn: Pair = { zh: "国内站", en: "China" };
+const regionGlobal: Pair = { zh: "国际站", en: "Global" };
+
+/** Selectable read-only providers on the connect page. */
+export const connectProviders: readonly ConnectProviderEntry[] = [
   {
     id: "deepseek",
     name: "DeepSeek",
@@ -924,11 +966,11 @@ export const connectProviders = [
     tagline: {
       zh: "余额查询 · 官方 API",
       en: "Balance · Official API",
-    } as Pair,
+    },
     desc: {
       zh: "读取官方 API 账户余额：可用、赠送与充值金额按币种分别显示，不推算额度百分比。",
       en: "Reads official account balances: available, granted, and topped-up amounts per currency, with no invented percentages.",
-    } as Pair,
+    },
   },
   {
     id: "openrouter",
@@ -938,25 +980,138 @@ export const connectProviders = [
     tagline: {
       zh: "Key 限额与用量 · 官方 API",
       en: "Key limits & usage · Official API",
-    } as Pair,
+    },
     desc: {
       zh: "读取 API Key 的限额、剩余积分、日/周/月累计用量与免费模型等级计数；不把累计用量当作周期已用。",
       en: "Reads key limits, remaining credits, daily/weekly/monthly usage, and free-model tier counts without treating total usage as period usage.",
-    } as Pair,
+    },
   },
-] as const;
+  {
+    id: "kimi-code",
+    name: "Kimi Code",
+    mark: "kimi",
+    letter: "K",
+    tagline: {
+      zh: "套餐额度 · 5 小时 / 周 / 月",
+      en: "Plan quota · 5-hour / weekly / monthly",
+    },
+    desc: {
+      zh: "读取 Kimi Code 套餐的 5 小时窗口、7 天与月额度及重置时间；使用 Kimi Code 专属 API Key，不消耗模型额度。国内站与国际站账号体系独立。",
+      en: "Reads Kimi Code 5-hour windows plus weekly and monthly quotas with reset times, using a Kimi Code API key without spending model quota. China and Global accounts are separate.",
+    },
+    regions: [
+      { id: "cn", adapter: "kimi-code-cn", label: regionCn },
+      { id: "global", adapter: "kimi-code-global", label: regionGlobal },
+    ],
+  },
+  {
+    id: "kimi-open-platform",
+    name: "Kimi Open Platform",
+    mark: "kimi",
+    letter: "K",
+    tagline: {
+      zh: "开放平台余额 · 官方 API",
+      en: "Open Platform balance · Official API",
+    },
+    desc: {
+      zh: "读取 Kimi 开放平台的可用、代金券与现金余额（国内站人民币、国际站美元）；这是余额，不代表推理配额。两站 API Key 不可混用。",
+      en: "Reads Kimi Open Platform available, voucher and cash balances (CNY in China, USD Globally); this is a balance, not an inference quota. Keys are not interchangeable between sites.",
+    },
+    regions: [
+      {
+        id: "cn",
+        adapter: "kimi-open-platform-cn",
+        label: regionCn,
+      },
+      {
+        id: "global",
+        adapter: "kimi-open-platform-global",
+        label: regionGlobal,
+      },
+    ],
+  },
+  {
+    id: "minimax",
+    name: "MiniMax M Plan",
+    mark: "minimax",
+    letter: "M",
+    tagline: {
+      zh: "M Plan 用量 · 5 小时 / 周",
+      en: "M Plan usage · 5-hour / weekly",
+    },
+    desc: {
+      zh: "读取 MiniMax M Plan 订阅 Key 的 5 小时与周窗口已用百分比和重置时间；按量付费 Key 与订阅 Key 不能混用。国内站与国际站账号独立。",
+      en: "Reads MiniMax M Plan 5-hour and weekly used percentages with reset times using a subscription key; pay-as-you-go keys are separate. China and Global accounts are independent.",
+    },
+    regions: [
+      { id: "cn", adapter: "minimax-cn", label: regionCn },
+      { id: "global", adapter: "minimax-global", label: regionGlobal },
+    ],
+  },
+  {
+    id: "glm-coding",
+    name: "GLM Coding Plan",
+    mark: "glm",
+    letter: "GL",
+    tagline: {
+      zh: "Coding Plan 额度 · 5 小时 / 周",
+      en: "Coding Plan quota · 5-hour / weekly",
+    },
+    desc: {
+      zh: "读取 GLM Coding Plan 的 5 小时、周窗口已用百分比与重置时间，以及 MCP 月用量；使用 Coding Plan 专用 API Key。国内站与国际站账号独立。",
+      en: "Reads GLM Coding Plan 5-hour and weekly used percentages with reset times plus the monthly MCP allowance, using a Coding Plan API key. China and Global accounts are independent.",
+    },
+    regions: [
+      { id: "cn", adapter: "glm-coding-cn", label: regionCn },
+      { id: "global", adapter: "glm-coding-global", label: regionGlobal },
+    ],
+  },
+  {
+    id: "mimo-balance",
+    name: "Xiaomi MiMo",
+    mark: "mimo",
+    letter: "Mi",
+    tagline: {
+      zh: "API 余额 · 官方 API",
+      en: "API balance · Official API",
+    },
+    desc: {
+      zh: "使用普通 API Key（sk-）读取小米 MiMo 平台账户的总可用、赠金与现金余额，不推算额度百分比。",
+      en: "Reads Xiaomi MiMo total available, gift and cash balances with a normal sk- API key, with no invented percentages.",
+    },
+  },
+  {
+    id: "mimo-token-plan",
+    name: "MiMo Token Plan",
+    mark: "mimo",
+    letter: "Mi",
+    tagline: {
+      zh: "套餐积分 · 官方 API",
+      en: "Plan credits · Official API",
+    },
+    desc: {
+      zh: "使用 Token Plan 专属 API Key（tp-）读取当前计费周期的积分总额、已用、剩余与重置时间。",
+      en: "Reads current-period total, used and remaining Token Plan credits with reset time using a Token Plan tp- API key.",
+    },
+  },
+];
 
 /** Static planned chips (views.js planned-block) — not selectable. */
 export const plannedProviders: Array<{ name: string; note: Pair }> = [
   {
-    name: "Kimi Code",
+    name: "通义千问 / 百炼",
     note: {
-      zh: "CLI 已验证 / 适配器 Planned",
-      en: "CLI verified / adapter planned",
+      zh: "官方额度查询需控制台会话，暂无 API Key 接口",
+      en: "Quota query needs a console session; no API-key endpoint yet",
     },
   },
-  { name: "MiniMax", note: { zh: "Planned", en: "Planned" } },
-  { name: "GLM Coding", note: { zh: "Planned", en: "Planned" } },
+  {
+    name: "腾讯混元 TokenHub",
+    note: {
+      zh: "云 API 需 SecretId/SecretKey（TC3 签名），适配待接入",
+      en: "Cloud API needs SecretId/SecretKey (TC3 signing); adapter pending",
+    },
+  },
   { name: "Codex", note: { zh: "Planned", en: "Planned" } },
   { name: "Claude Code", note: { zh: "Planned", en: "Planned" } },
 ];

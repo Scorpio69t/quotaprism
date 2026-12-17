@@ -1,7 +1,7 @@
 /**
  * R3-connect-v3 / chooser-flow acceptance tests (frontend mock level):
- * the connect view is a dedicated provider-chooser page (exactly two
- * selectable providers DeepSeek / OpenRouter, a static planned block with no
+ * the connect view is a dedicated provider-chooser page (selectable read-only
+ * providers from the connectProviders catalog, a static planned block with no
  * click handling, no demo card, no credential form on the chooser), and
  * choosing a provider navigates to its credential form page. Covers the
  * select → fill → verify flow through the typed IPC (never
@@ -36,8 +36,7 @@ vi.mock("./ipc", () => ({
     onRefresh: vi.fn(),
     onRefreshStatus: vi.fn().mockResolvedValue(() => {}),
     onAccountsChanged: vi.fn().mockResolvedValue(() => {}),
-    connectOpenRouter: vi.fn(),
-    connectDeepSeek: vi.fn(),
+    connectProvider: vi.fn(),
     listAccounts: vi.fn(),
     listProviders: vi.fn(),
     getAccount: vi.fn(),
@@ -75,8 +74,7 @@ function mount(accounts: Overview["accounts"] = []) {
   vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
   vi.mocked(ipc.listAccounts).mockResolvedValue([]);
   vi.mocked(ipc.listProviders).mockResolvedValue([]);
-  vi.mocked(ipc.connectOpenRouter).mockResolvedValue(connected);
-  vi.mocked(ipc.connectDeepSeek).mockResolvedValue(connected);
+  vi.mocked(ipc.connectProvider).mockResolvedValue(connected);
   return render(<App />);
 }
 
@@ -103,15 +101,21 @@ function stepItems(): HTMLElement[] {
   return Array.from(document.querySelectorAll<HTMLElement>(".steps .step"));
 }
 
-test("the chooser page offers exactly two selectable providers plus a static planned block", async () => {
+test("the chooser page offers read-only providers plus a static planned block", async () => {
   mount();
   await openConnectPage();
 
   const cards = providerCards();
-  expect(cards).toHaveLength(2);
+  expect(cards).toHaveLength(8);
   expect(cards.map((card) => card.textContent ?? "")).toEqual([
     expect.stringContaining("DeepSeek"),
     expect.stringContaining("OpenRouter"),
+    expect.stringContaining("Kimi Code"),
+    expect.stringContaining("Kimi Open Platform"),
+    expect.stringContaining("MiniMax M Plan"),
+    expect.stringContaining("GLM Coding Plan"),
+    expect.stringContaining("Xiaomi MiMo"),
+    expect.stringContaining("MiMo Token Plan"),
   ]);
   for (const card of cards) {
     expect(card.tagName).toBe("BUTTON");
@@ -128,11 +132,15 @@ test("the chooser page offers exactly two selectable providers plus a static pla
   if (!planned) throw new Error("planned block missing");
   expect(planned.querySelectorAll("button")).toHaveLength(0);
   const chips = planned.querySelectorAll(".planned-chip");
-  expect(chips).toHaveLength(5);
+  expect(chips).toHaveLength(4);
+  expect(planned.textContent).toContain("通义千问 / 百炼");
+  expect(planned.textContent).toContain("腾讯混元 TokenHub");
   expect(planned.textContent).toContain(
-    "Kimi Code · CLI verified / adapter planned",
+    "Quota query needs a console session; no API-key endpoint yet",
   );
-  expect(planned.textContent).toContain("MiniMax · Planned");
+  expect(planned.textContent).toContain(
+    "Cloud API needs SecretId/SecretKey (TC3 signing); adapter pending",
+  );
 
   // no demo card: connecting a demo account would create a ghost account
   expect(document.querySelector(".connect-main")?.textContent).not.toMatch(
@@ -166,7 +174,7 @@ test("choosing a provider opens its credential form page and Change provider ret
   expect(
     await screen.findByRole("heading", { name: "Choose a provider" }),
   ).toBeInTheDocument();
-  expect(providerCards()).toHaveLength(2);
+  expect(providerCards()).toHaveLength(8);
   expect(screen.queryByLabelText("API Key")).toBeNull();
 });
 
@@ -184,7 +192,7 @@ test("the step indicator advances with the connect flow", async () => {
 
   // step 3 while the verification request is in flight
   let finish: (() => void) | undefined;
-  vi.mocked(ipc.connectOpenRouter).mockImplementation(
+  vi.mocked(ipc.connectProvider).mockImplementation(
     () =>
       new Promise((resolve) => {
         finish = () => resolve(connected);
@@ -217,11 +225,12 @@ test("verify and connect uses the typed IPC and clears both inputs", async () =>
   fireEvent.change(key, { target: { value: "synthetic-deepseek-key" } });
   fireEvent.click(screen.getByRole("button", { name: "Verify and connect" }));
 
-  expect(ipc.connectDeepSeek).toHaveBeenCalledWith(
+  expect(ipc.connectProvider).toHaveBeenCalledWith(
+    "deepseek",
     "Personal",
     "synthetic-deepseek-key",
   );
-  expect(ipc.connectOpenRouter).not.toHaveBeenCalled();
+  expect(ipc.connectProvider).toHaveBeenCalledTimes(1);
   // both inputs clear on submit (nothing kept, nothing echoed)
   expect(screen.getByLabelText("Account alias")).toHaveValue("");
   expect(key).toHaveValue("");
@@ -234,7 +243,7 @@ test("a rejected key shows the error banner without echoing the key", async () =
   mount();
   await openConnectPage();
   // installed after mount(), which resets the connect mocks
-  vi.mocked(ipc.connectOpenRouter).mockRejectedValue({
+  vi.mocked(ipc.connectProvider).mockRejectedValue({
     code: "auth_required",
     message: "OpenRouter rejected the API key",
   });
@@ -304,8 +313,59 @@ test("the provider cards are keyboard-operable native buttons", async () => {
   // returning to the chooser restores real buttons, none of them pressed-toggles
   fireEvent.click(screen.getByRole("button", { name: "Change provider" }));
   await screen.findByRole("heading", { name: "Choose a provider" });
-  expect(providerCards()).toHaveLength(2);
+  expect(providerCards()).toHaveLength(8);
   expect(document.querySelector("[aria-pressed]")).toBeNull();
+});
+
+test("regional providers default to China and submit the chosen adapter id", async () => {
+  mount();
+  await openConnectPage();
+  fireEvent.click(screen.getByRole("button", { name: /MiniMax M Plan/ }));
+
+  const china = screen.getByRole("radio", { name: "China" });
+  const global = screen.getByRole("radio", { name: "Global" });
+  expect(china).toBeChecked();
+  expect(global).not.toBeChecked();
+  expect(
+    screen.getByText(/China and Global accounts and API keys are independent/),
+  ).toBeInTheDocument();
+
+  fireEvent.click(global);
+  expect(global).toBeChecked();
+  fireEvent.change(screen.getByLabelText("Account alias"), {
+    target: { value: "Team" },
+  });
+  fireEvent.change(screen.getByLabelText("API Key"), {
+    target: { value: "synthetic-minimax-key" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Verify and connect" }));
+
+  expect(ipc.connectProvider).toHaveBeenCalledWith(
+    "minimax-global",
+    "Team",
+    "synthetic-minimax-key",
+  );
+  await overviewHeading();
+});
+
+test("providers without regional accounts do not show the region selector", async () => {
+  mount();
+  await openConnectPage();
+  fireEvent.click(screen.getByRole("button", { name: /MiMo Token Plan/ }));
+  expect(screen.queryByRole("radio", { name: "China" })).toBeNull();
+  fireEvent.change(screen.getByLabelText("Account alias"), {
+    target: { value: "Plan" },
+  });
+  fireEvent.change(screen.getByLabelText("API Key"), {
+    target: { value: "synthetic-tp-key" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Verify and connect" }));
+  expect(ipc.connectProvider).toHaveBeenCalledWith(
+    "mimo-token-plan",
+    "Plan",
+    "synthetic-tp-key",
+  );
+  await overviewHeading();
 });
 
 test("zh copy renders across the chooser, form and right column", async () => {

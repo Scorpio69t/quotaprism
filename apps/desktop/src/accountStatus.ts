@@ -129,9 +129,17 @@ export function markClassFor(
   const id = (providerId ?? "").toLowerCase();
   if (id === "deepseek") return "mark-deepseek";
   if (id === "openrouter") return "mark-openrouter";
+  if (id.startsWith("kimi")) return "mark-kimi";
+  if (id.startsWith("minimax")) return "mark-minimax";
+  if (id.startsWith("glm")) return "mark-glm";
+  if (id.startsWith("mimo")) return "mark-mimo";
   const name = providerName.toLowerCase();
   if (name.includes("deepseek")) return "mark-deepseek";
   if (name.includes("openrouter")) return "mark-openrouter";
+  if (name.includes("kimi")) return "mark-kimi";
+  if (name.includes("minimax")) return "mark-minimax";
+  if (name.includes("glm")) return "mark-glm";
+  if (name.includes("mimo")) return "mark-mimo";
   if (name.includes("atlas")) return "mark-atlas";
   if (name.includes("nova")) return "mark-nova";
   if (name.includes("orbit")) return "mark-orbit";

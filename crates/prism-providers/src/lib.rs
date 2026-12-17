@@ -1,22 +1,136 @@
-use chrono::{Duration, Utc};
+use chrono::{DateTime, Duration, Utc};
 use prism_core::{
     quota_percent, AccountSnapshot, Balance, Overview, Period, ProviderCapabilities,
     ProviderEvidence, ProviderEvidenceStatus, ProviderMetadata, ProviderSummary, PublicError,
     QuotaProvider, QuotaSnapshot, QuotaWindow, SourceKind, Unit,
 };
 use prism_http::HttpError;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
 
 mod deepseek;
+mod glm;
+mod kimi;
+mod mimo;
+mod minimax;
 mod openrouter;
 pub use deepseek::{
     normalize_deepseek_balance, DeepSeekBalance, DeepSeekBalanceInfo, DeepSeekProvider,
 };
+pub use glm::{normalize_glm_coding_usage, GlmCodingProvider, GlmCodingUsage, GlmCodingWindow};
+pub use kimi::{
+    normalize_kimi_code_usage, KimiCodeProvider, KimiCodeUsage, KimiCodeWindow,
+    KimiOpenPlatformProvider,
+};
+pub use mimo::{
+    normalize_mimo_balance, normalize_mimo_token_plan, MimoBalance, MimoBalanceInfo,
+    MimoBalanceProvider, MimoTokenPlan, MimoTokenPlanProvider,
+};
+pub use minimax::{normalize_minimax_usage, MiniMaxProvider, MiniMaxUsage, MiniMaxWindow};
 pub use openrouter::{
     normalize_openrouter_key_usage, FreeModelDailyRequests, OpenRouterKeyUsage, OpenRouterProvider,
 };
+
+/// Regional account systems that must not share a credential or endpoint.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Region {
+    Cn,
+    Global,
+}
+
+impl Region {
+    pub(crate) fn suffix(self) -> &'static str {
+        match self {
+            Self::Cn => "cn",
+            Self::Global => "global",
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Cn => "CN",
+            Self::Global => "Global",
+        }
+    }
+}
+
+fn invalid_response(provider: &str) -> PublicError {
+    PublicError {
+        code: "invalid_provider_response".into(),
+        message: format!("{provider} response is invalid"),
+    }
+}
+
+fn no_active_plan(provider: &str) -> PublicError {
+    PublicError {
+        code: "no_active_plan".into(),
+        message: format!("{provider} did not return an active plan quota"),
+    }
+}
+
+fn provider_business_error(provider: &str) -> PublicError {
+    PublicError {
+        code: "provider_error".into(),
+        message: format!("{provider} returned an error for this request"),
+    }
+}
+
+fn auth_rejected(provider: &str) -> PublicError {
+    PublicError {
+        code: "auth_required".into(),
+        message: format!("{provider} rejected the API key"),
+    }
+}
+
+fn permission_denied(provider: &str, subject: &str) -> PublicError {
+    PublicError {
+        code: "permission_denied".into(),
+        message: format!("{provider} denied access to {subject}"),
+    }
+}
+
+fn millis_to_utc(milliseconds: i64) -> Option<DateTime<Utc>> {
+    DateTime::from_timestamp_millis(milliseconds)
+}
+
+fn parse_reset_time(value: Option<&Value>) -> Option<DateTime<Utc>> {
+    match value? {
+        Value::String(text) => DateTime::parse_from_rfc3339(text.trim())
+            .ok()
+            .map(|time| time.with_timezone(&Utc)),
+        Value::Number(number) => number.as_i64().and_then(millis_to_utc),
+        _ => None,
+    }
+}
+
+fn is_unsigned_decimal(value: &str) -> bool {
+    let (whole, fraction) = match value.split_once('.') {
+        Some((whole, fraction)) => (whole, Some(fraction)),
+        None => (value, None),
+    };
+    if whole.is_empty() || !whole.bytes().all(|byte| byte.is_ascii_digit()) {
+        return false;
+    }
+    match fraction {
+        None => true,
+        Some(fraction) => {
+            !fraction.is_empty() && fraction.bytes().all(|byte| byte.is_ascii_digit())
+        }
+    }
+}
+
+fn optional_decimal_field(
+    object: &Map<String, Value>,
+    field: &str,
+    provider: &str,
+) -> Result<Option<String>, PublicError> {
+    match object.get(field) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(value)) if is_unsigned_decimal(value) => Ok(Some(value.clone())),
+        _ => Err(invalid_response(provider)),
+    }
+}
 
 pub trait CredentialedQuotaProvider: Send + Sync {
     fn metadata(&self) -> ProviderMetadata;
@@ -215,6 +329,8 @@ pub struct ProviderEvidenceCatalog {
     claude: ProviderEvidence,
     openrouter: ProviderEvidence,
     siliconflow: ProviderEvidence,
+    mimo_balance: ProviderEvidence,
+    mimo_token_plan: ProviderEvidence,
 }
 
 impl ProviderEvidenceCatalog {
@@ -222,53 +338,53 @@ impl ProviderEvidenceCatalog {
         Self {
             kimi_open_platform: KimiOpenPlatformEvidence {
                 domestic: ProviderEvidence {
-                    status: ProviderEvidenceStatus::Planned,
+                    status: ProviderEvidenceStatus::Experimental,
                     source_url: Some(
                         "https://platform.kimi.com/docs/api/balance.md".into(),
                     ),
                     evidence_note:
-                        "Official CN balance endpoint is documented; authorized account smoke and normalization remain pending."
+                        "Official CN balance docs describe GET https://api.moonshot.cn/v1/users/me/balance (CNY) with a Bearer API Key; platform.kimi.com and platform.kimi.ai keys are independent. Read-only adapter implemented; authorized smoke remains pending."
                             .into(),
                     verified_at: None,
                 },
                 global: ProviderEvidence {
-                    status: ProviderEvidenceStatus::Planned,
+                    status: ProviderEvidenceStatus::Experimental,
                     source_url: Some(
                         "https://platform.kimi.ai/docs/api/balance.md".into(),
                     ),
                     evidence_note:
-                        "Official global balance endpoint is documented; authorized account smoke and normalization remain pending."
+                        "Official global balance docs describe GET https://api.moonshot.ai/v1/users/me/balance (USD) with a Bearer API Key; keys are independent from platform.kimi.com. Read-only adapter implemented; authorized smoke remains pending."
                             .into(),
                     verified_at: None,
                 },
             },
             kimi_code: ProviderEvidence {
-                status: ProviderEvidenceStatus::Verified,
+                status: ProviderEvidenceStatus::Experimental,
                 source_url: Some(
                     "https://www.kimi.com/code/docs/kimi-code/membership.html".into(),
                 ),
                 evidence_note:
-                    "Official membership docs and an authorized local Kimi CLI /usage smoke on 2026-12-01 confirmed that the account reached the weekly 7-day usage limit. Exact reset and remaining values were not recorded."
+                    "Official membership docs confirm shared quota across devices and API keys, 5-hour windows and weekly/monthly limits. The read-only /coding/v1/usages endpoint is documented by community tooling (cc-switch) and a Kimi forum note; the adapter parses both the legacy limits/usage shape and the usages[] ratio shape. An authorized local Kimi CLI /usage smoke on 2026-12-01 confirmed the account reached its weekly limit; authorized adapter smoke remains pending."
                         .into(),
                 verified_at: Some("2026-12-01".into()),
             },
             minimax: ProviderEvidence {
-                status: ProviderEvidenceStatus::Planned,
+                status: ProviderEvidenceStatus::Experimental,
                 source_url: Some(
                     "https://platform.minimax.io/docs/m-plan/usage-rules.md".into(),
                 ),
                 evidence_note:
-                    "Official M Plan docs confirm 5-hour and 7-day windows, shared usage across tools, and separate M Plan/pay-as-you-go API keys. Endpoint response and authorized smoke remain pending."
+                    "Official M Plan usage docs document GET /backend/account/token_plan/remains_percent on api.minimax.cn (CN) and api.minimax.io (Global) with a subscription API Key; model_remains reports 5-hour and weekly used percentages and reset times. Read-only adapter implemented; authorized smoke remains pending."
                         .into(),
                 verified_at: None,
             },
             glm: ProviderEvidence {
-                status: ProviderEvidenceStatus::Planned,
+                status: ProviderEvidenceStatus::Experimental,
                 source_url: Some(
                     "https://docs.z.ai/devpack/quick-start.md".into(),
                 ),
                 evidence_note:
-                    "Official GLM Coding Plan docs confirm separate individual/team/standard API Key management and dedicated Anthropic, OpenAI Chat Completions, and OpenAI Responses endpoints. Live quota and authorized smoke remain pending."
+                    "Official GLM Coding Plan docs separate individual/team/standard API Keys and dedicated endpoints; the official zai-coding-plugins glm-plan-usage plugin queries GET /api/monitor/usage/quota/limit on open.bigmodel.cn (CN) and api.z.ai (Global) with a raw API Key header. Read-only adapter implemented; authorized smoke remains pending."
                         .into(),
                 verified_at: None,
             },
@@ -322,6 +438,26 @@ impl ProviderEvidenceCatalog {
                         .into(),
                 verified_at: None,
             },
+            mimo_balance: ProviderEvidence {
+                status: ProviderEvidenceStatus::Experimental,
+                source_url: Some(
+                    "https://mimo.mi.com/docs/zh-CN/api/asset/balance-get".into(),
+                ),
+                evidence_note:
+                    "Official balance docs describe GET https://api.xiaomimimo.com/v1/platform/balance with a normal sk- API Key (Bearer or api-key header), is_available, and per-currency cash, gift, frozen, credit and total-available amounts. Read-only adapter implemented; authorized smoke remains pending."
+                        .into(),
+                verified_at: None,
+            },
+            mimo_token_plan: ProviderEvidence {
+                status: ProviderEvidenceStatus::Experimental,
+                source_url: Some(
+                    "https://mimo.mi.com/docs/zh-CN/api/asset/credits-get".into(),
+                ),
+                evidence_note:
+                    "Official Token Plan docs describe GET https://token-plan-cn.xiaomimimo.com/v1/platform/token_plan with a Token Plan tp- API Key, returning the UTC period and total, used and remaining credits. Read-only adapter implemented; authorized smoke remains pending."
+                        .into(),
+                verified_at: None,
+            },
         }
     }
 
@@ -359,6 +495,14 @@ impl ProviderEvidenceCatalog {
 
     pub fn siliconflow(&self) -> &ProviderEvidence {
         &self.siliconflow
+    }
+
+    pub fn mimo_balance(&self) -> &ProviderEvidence {
+        &self.mimo_balance
+    }
+
+    pub fn mimo_token_plan(&self) -> &ProviderEvidence {
+        &self.mimo_token_plan
     }
 }
 
@@ -502,6 +646,39 @@ impl ProviderRegistry {
 }
 
 #[cfg(test)]
+pub(crate) mod test_support {
+    use prism_http::{HttpError, HttpRequest, HttpResponse, HttpTransport};
+    use std::sync::{Arc, Mutex};
+
+    pub(crate) struct FakeTransport {
+        pub status: u16,
+        pub body: Vec<u8>,
+        pub request: Mutex<Option<HttpRequest>>,
+    }
+
+    impl FakeTransport {
+        pub(crate) fn new(status: u16, body: &str) -> Arc<Self> {
+            Arc::new(Self {
+                status,
+                body: body.as_bytes().to_vec(),
+                request: Mutex::new(None),
+            })
+        }
+    }
+
+    impl HttpTransport for FakeTransport {
+        fn execute(&self, request: HttpRequest) -> Result<HttpResponse, HttpError> {
+            *self.request.lock().unwrap() = Some(request);
+            Ok(HttpResponse {
+                status: self.status,
+                body: self.body.clone(),
+                content_type: Some("application/json".into()),
+            })
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -510,11 +687,11 @@ mod tests {
         let catalog = ProviderEvidenceCatalog::new();
         assert_eq!(
             catalog.kimi_open_platform().domestic.status,
-            ProviderEvidenceStatus::Planned
+            ProviderEvidenceStatus::Experimental
         );
         assert_eq!(
             catalog.kimi_open_platform().global.status,
-            ProviderEvidenceStatus::Planned
+            ProviderEvidenceStatus::Experimental
         );
         assert!(catalog
             .kimi_open_platform()
@@ -523,11 +700,15 @@ mod tests {
             .as_deref()
             .unwrap()
             .contains("api/balance"));
-        assert_eq!(catalog.kimi_code().status, ProviderEvidenceStatus::Verified);
+        assert_eq!(
+            catalog.kimi_code().status,
+            ProviderEvidenceStatus::Experimental
+        );
         assert_eq!(
             catalog.kimi_code().verified_at.as_deref(),
             Some("2026-12-01")
         );
+        assert!(catalog.kimi_code().evidence_note.contains("authorized"));
     }
 
     #[test]
@@ -544,16 +725,16 @@ mod tests {
     }
 
     #[test]
-    fn minimax_evidence_remains_planned_until_authorized_smoke() {
+    fn minimax_evidence_is_experimental_until_adapter_smoke() {
         let catalog = ProviderEvidenceCatalog::new();
         let evidence = catalog.minimax();
-        assert_eq!(evidence.status, ProviderEvidenceStatus::Planned);
+        assert_eq!(evidence.status, ProviderEvidenceStatus::Experimental);
         assert!(evidence
             .source_url
             .as_deref()
             .unwrap()
             .contains("usage-rules"));
-        assert!(evidence.evidence_note.contains("M Plan"));
+        assert!(evidence.evidence_note.contains("remains_percent"));
         assert!(evidence.evidence_note.contains("authorized smoke"));
     }
 
@@ -561,7 +742,7 @@ mod tests {
     fn glm_evidence_separates_coding_plan_keys_and_dedicated_endpoints() {
         let catalog = ProviderEvidenceCatalog::new();
         let evidence = catalog.glm();
-        assert_eq!(evidence.status, ProviderEvidenceStatus::Planned);
+        assert_eq!(evidence.status, ProviderEvidenceStatus::Experimental);
         assert!(evidence
             .source_url
             .as_deref()
@@ -569,6 +750,28 @@ mod tests {
             .contains("devpack/quick-start"));
         assert!(evidence.evidence_note.contains("separate"));
         assert!(evidence.evidence_note.contains("dedicated"));
+        assert!(evidence.evidence_note.contains("quota/limit"));
+    }
+
+    #[test]
+    fn mimo_evidence_points_to_official_balance_and_token_plan_docs() {
+        let catalog = ProviderEvidenceCatalog::new();
+        let balance = catalog.mimo_balance();
+        assert_eq!(balance.status, ProviderEvidenceStatus::Experimental);
+        assert!(balance
+            .source_url
+            .as_deref()
+            .unwrap()
+            .contains("balance-get"));
+        assert!(balance.evidence_note.contains("sk-"));
+        let token_plan = catalog.mimo_token_plan();
+        assert_eq!(token_plan.status, ProviderEvidenceStatus::Experimental);
+        assert!(token_plan
+            .source_url
+            .as_deref()
+            .unwrap()
+            .contains("credits-get"));
+        assert!(token_plan.evidence_note.contains("tp-"));
     }
 
     #[test]

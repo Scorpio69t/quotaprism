@@ -26,8 +26,7 @@ vi.mock("./ipc", () => ({
     onRefresh: vi.fn(),
     onRefreshStatus: vi.fn().mockResolvedValue(() => {}),
     onAccountsChanged: vi.fn().mockResolvedValue(() => {}),
-    connectOpenRouter: vi.fn(),
-    connectDeepSeek: vi.fn(),
+    connectProvider: vi.fn(),
     listAccounts: vi.fn(),
     listProviders: vi.fn(),
     removeAccount: vi.fn(),
@@ -742,7 +741,7 @@ test("clears the key while connecting and loads the newly connected account", as
     .mockResolvedValue(mixedOverview);
   vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
   let finish: (() => void) | undefined;
-  vi.mocked(ipc.connectOpenRouter).mockImplementation(
+  vi.mocked(ipc.connectProvider).mockImplementation(
     () =>
       new Promise((resolve) => {
         finish = () =>
@@ -773,7 +772,8 @@ test("clears the key while connecting and loads the newly connected account", as
   fireEvent.change(key, { target: { value: "synthetic-openrouter-key" } });
   fireEvent.click(screen.getByRole("button", { name: "Verify and connect" }));
 
-  expect(ipc.connectOpenRouter).toHaveBeenCalledWith(
+  expect(ipc.connectProvider).toHaveBeenCalledWith(
+    "openrouter",
     "Personal",
     "synthetic-openrouter-key",
   );
@@ -790,7 +790,7 @@ test("clears the key while connecting and loads the newly connected account", as
 test("reports a rejected key without displaying or retaining the key", async () => {
   vi.mocked(ipc.getOverview).mockResolvedValue(mixedOverview);
   vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
-  vi.mocked(ipc.connectOpenRouter).mockRejectedValueOnce({
+  vi.mocked(ipc.connectProvider).mockRejectedValueOnce({
     code: "auth_required",
     message: "synthetic-openrouter-key",
   });
@@ -819,7 +819,7 @@ test("reports a rejected key without displaying or retaining the key", async () 
 test("connects DeepSeek using the dedicated command and clears the key", async () => {
   vi.mocked(ipc.getOverview).mockResolvedValue(mixedOverview);
   vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
-  vi.mocked(ipc.connectDeepSeek).mockResolvedValue({
+  vi.mocked(ipc.connectProvider).mockResolvedValue({
     accountId: "account-2",
     providerId: "deepseek",
     providerName: "DeepSeek",
@@ -844,11 +844,12 @@ test("connects DeepSeek using the dedicated command and clears the key", async (
   fireEvent.change(key, { target: { value: "synthetic-deepseek-key" } });
   fireEvent.click(screen.getByRole("button", { name: "Verify and connect" }));
 
-  expect(ipc.connectDeepSeek).toHaveBeenCalledWith(
+  expect(ipc.connectProvider).toHaveBeenCalledWith(
+    "deepseek",
     "Personal",
     "synthetic-deepseek-key",
   );
-  expect(ipc.connectOpenRouter).not.toHaveBeenCalled();
+  expect(ipc.connectProvider).toHaveBeenCalledTimes(1);
   expect(key).toHaveValue("");
   await waitFor(() =>
     expect(screen.queryByLabelText("API Key")).not.toBeInTheDocument(),

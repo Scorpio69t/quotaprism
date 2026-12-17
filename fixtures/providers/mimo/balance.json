@@ -1,0 +1,15 @@
+{
+  "object": "balance",
+  "is_available": true,
+  "balance_infos": [
+    {
+      "currency": "CNY",
+      "cash_balance": "10.50",
+      "gift_balance": "5.00",
+      "frozen_balance": "1.00",
+      "credit_limit": "0.00",
+      "credit_available": "0.00",
+      "total_available": "15.50"
+    }
+  ]
+}

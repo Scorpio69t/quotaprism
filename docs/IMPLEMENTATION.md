@@ -375,6 +375,22 @@ M1 门槛：Mock provider 与本地 fixture 能完成全部主要流程；失败
 - 实机验证（用户提供的真实 DeepSeek 账户）：启动新版后 `quota_snapshots.observed_at` 由启动前的 07:00:54Z 更新为 07:03:51Z（启动自动刷新成功）；在设置中改为 1 分钟刷新周期后，约 60 秒观察到 `observed_at` 再次更新（07:04:51Z，周期自动刷新成功），随后恢复默认 5 分钟设置；主窗口图标栏只剩总览/连接/设置三个入口、快捷操作不再出现托盘项；悬停托盘图标可弹出面板并随指针离开自动收起（桌面存在外部指针干扰，逐帧稳定性以逻辑与首次实测为准）。验证记录不包含密钥、账户名或金额。
 - 门禁：`cargo fmt --check`、`clippy -D warnings`、`cargo test --workspace`、`pnpm format:check`、`pnpm lint`、`pnpm typecheck`、`pnpm test`（199 项 + 3 项脚本）、`pnpm build`、`pnpm tauri build` 通过。
 
+### 多供应商只读接入（2026-12-17）：Kimi、MiniMax、GLM、Xiaomi MiMo
+
+用户要求参考 cc-switch 与各供应商官方文档，接入主流供应商。本轮实现单一 API Key 可读取的 6 类新适配器（含国内/国际站点变体），继续遵守只读、固定 HTTPS、禁止 redirect、响应体上限与凭据脱敏约束：
+
+- **新增适配器（`crates/prism-providers`）**：
+  - `mimo-balance`：`GET https://api.xiaomimimo.com/v1/platform/balance`（Bearer `sk-` Key）；`total_available`/`gift_balance`/`cash_balance` → Total/Granted/ToppedUp，保留字符串精度与 `is_available`，不生成百分比。
+  - `mimo-token-plan`：`GET https://token-plan-cn.xiaomimimo.com/v1/platform/token_plan`（Bearer `tp-` Key）；`quota.total/used/remaining_credits` 为 `Credit` 窗口，`period.end_at`（UTC）作为 `resetAt`；总额度为 0 时百分比保持未知。
+  - `minimax-cn` / `minimax-global`：官方 `GET /backend/account/token_plan/remains_percent`（`api.minimax.cn` / `api.minimax.io`）；只取 `model_remains[model_name="general"]`，5 小时/周窗口读取 `used/total` 百分比与状态（3=不适用则省略），毫秒时间戳转 UTC；`base_resp` 1016/1003 映射鉴权/权限错误。
+  - `kimi-code-cn` / `kimi-code-global`：`GET /coding/v1/usages`（`api.kimi.com` / `api.kimi.ai`）；兼容旧 `limits[].detail` + `usage` 计数形态与新 `usages.limit_5h/7d/month_*` 比率形态；缺失窗口不补 0，全部缺失返回 `no_active_plan`。
+  - `kimi-open-platform-cn` / `kimi-open-platform-global`：官方 `GET /v1/users/me/balance`（`api.moonshot.cn` CNY / `api.moonshot.ai` USD）；available/voucher/cash → Total/Granted/ToppedUp，现金可为负，不推断 `balance_sufficient`。
+  - `glm-coding-cn` / `glm-coding-global`：`GET /api/monitor/usage/quota/limit`（`open.bigmodel.cn` / `api.z.ai`，`Authorization` 为原始 Key）；`TOKENS_LIMIT`/`CREDIT_LIMIT` 按 `unit=3`/`6` 映射 5 小时/周窗口，未知单位按重置时间回退，`TIME_LIMIT` → MCP 月用量；按量 Key 的“无 Coding Plan”业务错误映射 `no_active_plan`。
+  - 所有适配器使用 15 秒超时、512 KiB 响应上限与脱敏错误；新增官方文档示例/合成 fixture（`fixtures/providers/{mimo,minimax,kimi-code,glm-coding}`）与每适配器 `#[ignore]` 真实授权 smoke。
+  - 证据目录把上述适配器标为 Experimental 并更新官方文档链接；Kimi CLI 触顶 smoke 保留但明确适配器授权 smoke 未运行。新增 [ADR-0021](adr/0021-m2-multi-provider-read-only.md)，同步 `docs/PROVIDERS.md`。
+- **连接流程与运行时**：`AccountService` 注册 12 个真实适配器（加 Demo 共 13 个 `ProviderSummary`）；Tauri/前端 IPC 合并为 `connect_provider(provider_id, alias, api_key)`。连接页目录扩展为 8 个入口（DeepSeek、OpenRouter、Kimi Code、Kimi Open Platform、MiniMax M Plan、GLM Coding Plan、Xiaomi MiMo、MiMo Token Plan）；Kimi/MiniMax/GLM 表单新增“账号站点”（国内站默认/国际站）原生 radio，提交映射到独立适配器 ID，不跨站重试。新增 `no_active_plan`/`provider_error` 错误文案、供应商标记颜色与 `markClassFor` 映射。计划中胶囊更新为通义千问/百炼与腾讯混元/TokenHub（官方额度分别依赖控制台会话/阿里云 AK-SK 与云 API TC3 签名，不适合单一 API Key，本阶段不接入）+ Codex + Claude Code。
+- **测试与验证**：Rust 新增 24 项 provider 离线单测与 10 项 `#[ignore]` 真实授权 smoke（正常/零值/缺失/多窗口/新老形态/业务错误/无套餐/请求头与主机/错误脱敏）；前端 `connect-page.test.tsx` 覆盖 8 个入口、站点默认国内与切换后提交 `minimax-global`、无区域供应商不显示站点选择；`accountStatus.test.ts` 覆盖新供应商标记。文档与 README 中英文同步。真实账户 smoke 待用户用各平台 Key 执行（环境变量与测试名见 `docs/PROVIDERS.md`）；验证记录不包含任何密钥或账户数据。
+
 ## M3：v0.2 历史与订阅
 QP-030 历史保留策略和聚合（不跨单位、不重复共享池）；QP-031 历史视图和周期利用率；QP-032 续费与手动价格；QP-033 预测（最少样本、异常重置处理、不确定性）；QP-034 脱敏导出；QP-035 只读 CLI（权限明确，不输出 secret）。每项先写数据契约与测试。v0.2 不依赖网关。
 

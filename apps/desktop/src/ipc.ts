@@ -26,10 +26,8 @@ export const ipc = {
     invoke<AccountDetail>("get_account", { accountId }),
   addAccount: (input: AddAccountInput) =>
     invoke<AccountSummary>("add_account", { input }),
-  connectOpenRouter: (alias: string, apiKey: string) =>
-    invoke<AccountSummary>("connect_openrouter", { alias, apiKey }),
-  connectDeepSeek: (alias: string, apiKey: string) =>
-    invoke<AccountSummary>("connect_deepseek", { alias, apiKey }),
+  connectProvider: (providerId: string, alias: string, apiKey: string) =>
+    invoke<AccountSummary>("connect_provider", { providerId, alias, apiKey }),
   updateAccount: (accountId: string, input: UpdateAccountInput) =>
     invoke<AccountSummary>("update_account", { accountId, input }),
   removeAccount: (accountId: string) =>

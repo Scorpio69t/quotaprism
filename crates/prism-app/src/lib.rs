@@ -4,7 +4,9 @@ use prism_core::{
     PublicError, RefreshStatus, SourceKind, UpdateAccountInput,
 };
 use prism_providers::{
-    CredentialedQuotaProvider, DeepSeekProvider, OpenRouterProvider, ProviderRegistry,
+    CredentialedQuotaProvider, DeepSeekProvider, GlmCodingProvider, KimiCodeProvider,
+    KimiOpenPlatformProvider, MimoBalanceProvider, MimoTokenPlanProvider, MiniMaxProvider,
+    OpenRouterProvider, ProviderRegistry, Region,
 };
 use prism_scheduler::{RefreshControl, RefreshError, RefreshErrorKind, RefreshScheduler};
 use prism_security::{SecretError, SecretRef, SecretStore, SecretValue};
@@ -167,6 +169,16 @@ impl AccountService {
         let providers: Vec<Arc<dyn CredentialedQuotaProvider>> = vec![
             Arc::new(OpenRouterProvider::new()?),
             Arc::new(DeepSeekProvider::new()?),
+            Arc::new(MimoBalanceProvider::new()?),
+            Arc::new(MimoTokenPlanProvider::new()?),
+            Arc::new(MiniMaxProvider::new(Region::Cn)?),
+            Arc::new(MiniMaxProvider::new(Region::Global)?),
+            Arc::new(KimiCodeProvider::new(Region::Cn)?),
+            Arc::new(KimiCodeProvider::new(Region::Global)?),
+            Arc::new(KimiOpenPlatformProvider::new(Region::Cn)?),
+            Arc::new(KimiOpenPlatformProvider::new(Region::Global)?),
+            Arc::new(GlmCodingProvider::new(Region::Cn)?),
+            Arc::new(GlmCodingProvider::new(Region::Global)?),
         ];
         Ok(Self::with_providers(store, secrets, providers))
     }
@@ -269,22 +281,6 @@ impl AccountService {
         let store = self.store.lock().map_err(lock_error)?;
         store.save_account(&account).map_err(storage_public_error)?;
         Ok(to_account_summary(account))
-    }
-
-    pub fn connect_openrouter(
-        &self,
-        alias: String,
-        api_key: String,
-    ) -> Result<AccountSummary, PublicError> {
-        self.connect_credentialed("openrouter", alias, api_key)
-    }
-
-    pub fn connect_deepseek(
-        &self,
-        alias: String,
-        api_key: String,
-    ) -> Result<AccountSummary, PublicError> {
-        self.connect_credentialed("deepseek", alias, api_key)
     }
 
     pub fn connect_credentialed(
@@ -918,7 +914,11 @@ mod tests {
             provider.clone(),
         );
         let account = service
-            .connect_openrouter("Personal".into(), "synthetic-private-key".into())
+            .connect_credentialed(
+                "openrouter",
+                "Personal".into(),
+                "synthetic-private-key".into(),
+            )
             .unwrap();
         assert_eq!(
             remaining(&service.get_overview().unwrap(), &account.account_id),
@@ -1017,10 +1017,15 @@ mod tests {
             ],
         );
         let deepseek = service
-            .connect_deepseek("DeepSeek account".into(), "synthetic-deepseek-key".into())
+            .connect_credentialed(
+                "deepseek",
+                "DeepSeek account".into(),
+                "synthetic-deepseek-key".into(),
+            )
             .unwrap();
         let openrouter = service
-            .connect_openrouter(
+            .connect_credentialed(
+                "openrouter",
                 "OpenRouter account".into(),
                 "synthetic-openrouter-key".into(),
             )
@@ -1060,7 +1065,7 @@ mod tests {
         ]));
         let service = test_service(Arc::new(MockSecretStore::new()), provider);
         let account = service
-            .connect_openrouter("Personal".into(), "synthetic-key".into())
+            .connect_credentialed("openrouter", "Personal".into(), "synthetic-key".into())
             .unwrap();
         service.get_overview().unwrap();
         assert_eq!(
@@ -1091,10 +1096,10 @@ mod tests {
         ]));
         let service = test_service(Arc::new(MockSecretStore::new()), provider);
         let first = service
-            .connect_openrouter("First".into(), "synthetic-key-1".into())
+            .connect_credentialed("openrouter", "First".into(), "synthetic-key-1".into())
             .unwrap();
         let second = service
-            .connect_openrouter("Second".into(), "synthetic-key-2".into())
+            .connect_credentialed("openrouter", "Second".into(), "synthetic-key-2".into())
             .unwrap();
         service.get_overview().unwrap();
         assert_eq!(
@@ -1132,14 +1137,14 @@ mod tests {
         let service = test_service(Arc::new(UnavailableStore), provider);
         assert_eq!(
             service
-                .connect_openrouter("Personal".into(), "synthetic-key".into())
+                .connect_credentialed("openrouter", "Personal".into(), "synthetic-key".into())
                 .unwrap_err()
                 .code,
             "auth_required"
         );
         assert_eq!(
             service
-                .connect_openrouter("Personal".into(), "synthetic-key".into())
+                .connect_credentialed("openrouter", "Personal".into(), "synthetic-key".into())
                 .unwrap_err()
                 .code,
             "secret_store_error"
@@ -1181,7 +1186,7 @@ mod tests {
         });
         let service = Arc::new(test_service(Arc::new(MockSecretStore::new()), provider));
         let account = service
-            .connect_openrouter("Personal".into(), "synthetic-key".into())
+            .connect_credentialed("openrouter", "Personal".into(), "synthetic-key".into())
             .unwrap();
         let worker_service = service.clone();
         let (status_tx, status_rx) = mpsc::channel();
@@ -1256,12 +1261,37 @@ mod tests {
         let secrets = Arc::new(MockSecretStore::new());
         let service = AccountService::open_in_memory(secrets).unwrap();
         let providers = service.list_providers();
-        assert_eq!(providers.len(), 3);
-        assert_eq!(providers[0].id, "deepseek");
-        assert!(!providers[0].quota_read);
-        assert!(providers[0].balance_read);
-        assert_eq!(providers[1].id, "demo");
-        assert_eq!(providers[2].id, "openrouter");
+        let ids: Vec<&str> = providers
+            .iter()
+            .map(|provider| provider.id.as_str())
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                "deepseek",
+                "demo",
+                "glm-coding-cn",
+                "glm-coding-global",
+                "kimi-code-cn",
+                "kimi-code-global",
+                "kimi-open-platform-cn",
+                "kimi-open-platform-global",
+                "mimo-balance",
+                "mimo-token-plan",
+                "minimax-cn",
+                "minimax-global",
+                "openrouter",
+            ]
+        );
+        let deepseek = providers.iter().find(|p| p.id == "deepseek").unwrap();
+        assert!(!deepseek.quota_read);
+        assert!(deepseek.balance_read);
+        let token_plan = providers
+            .iter()
+            .find(|p| p.id == "mimo-token-plan")
+            .unwrap();
+        assert!(token_plan.quota_read);
+        assert!(!token_plan.balance_read);
 
         // A fresh install starts empty: neither overview nor refresh seeds demo.
         let initial = service.get_overview().unwrap();
@@ -1490,7 +1520,11 @@ mod tests {
         let provider = Arc::new(FakeProvider::new(vec![Ok(snapshot("68.0"))]));
         let service = test_service(secrets, provider);
         let account = service
-            .connect_openrouter("Personal".into(), "synthetic-private-key".into())
+            .connect_credentialed(
+                "openrouter",
+                "Personal".into(),
+                "synthetic-private-key".into(),
+            )
             .unwrap();
 
         let detail = service.get_account(&account.account_id).unwrap();
@@ -1583,10 +1617,10 @@ mod tests {
         ]));
         let service = test_service(secrets, provider);
         let first = service
-            .connect_openrouter("First".into(), "synthetic-key-1".into())
+            .connect_credentialed("openrouter", "First".into(), "synthetic-key-1".into())
             .unwrap();
         let second = service
-            .connect_openrouter("Second".into(), "synthetic-key-2".into())
+            .connect_credentialed("openrouter", "Second".into(), "synthetic-key-2".into())
             .unwrap();
 
         let overview = service.refresh_account(&first.account_id).unwrap();
