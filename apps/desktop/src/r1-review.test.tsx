@@ -233,7 +233,8 @@ test("F15: dot-chart columns show the short window label", async () => {
   ]);
   await screen.findByText("Atlas", { selector: ".row-id strong" });
   const label = document.querySelector(".dot-col-label");
-  expect(label?.textContent).toBe("Total · Atlas");
+  expect(label?.querySelector(".dot-col-window")?.textContent).toBe("Total");
+  expect(label?.querySelector(".dot-col-provider")?.textContent).toBe("Atlas");
   expect(label?.textContent).not.toContain("Total usage");
 });
 

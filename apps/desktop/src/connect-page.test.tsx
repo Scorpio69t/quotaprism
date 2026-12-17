@@ -368,6 +368,23 @@ test("providers without regional accounts do not show the region selector", asyn
   await overviewHeading();
 });
 
+test("provider forms show provider-specific API key placeholders", async () => {
+  mount();
+  await openConnectPage();
+  fireEvent.click(screen.getByRole("button", { name: /MiniMax M Plan/ }));
+  expect(screen.getByLabelText("API Key")).toHaveAttribute(
+    "placeholder",
+    "Paste your M Plan subscription key (not PAYG)",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Change provider" }));
+  await screen.findByRole("heading", { name: "Choose a provider" });
+  fireEvent.click(screen.getByRole("button", { name: /MiMo Token Plan/ }));
+  expect(screen.getByLabelText("API Key")).toHaveAttribute(
+    "placeholder",
+    "Paste your Token Plan tp- key",
+  );
+});
+
 test("zh copy renders across the chooser, form and right column", async () => {
   mount();
   // switch to zh via settings, then open the connect page

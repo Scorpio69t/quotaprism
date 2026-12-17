@@ -5,6 +5,7 @@ import {
   heroFootCounts,
   heroLowChip,
   pick,
+  providerShortName,
   quotaShortLabel,
   type Language,
 } from "../i18n";
@@ -83,9 +84,14 @@ export function HeroCard({
       focus.window.windowId === row.window.windowId;
     return {
       key: `${row.account.accountId}-${row.window.windowId}`,
-      // F15: short window label under the column (prototype data.js `short`);
-      // the full label stays on the column title
-      label: `${quotaShortLabel(row.window.windowId, quotaLabel(row.window, language), language)} · ${row.account.providerName.split(" ")[0]}`,
+      // F15: two-line short caption under each column (window over provider);
+      // the full label stays on the column title and in the hero focus block
+      windowLabel: quotaShortLabel(
+        row.window.windowId,
+        quotaLabel(row.window, language),
+        language,
+      ),
+      providerLabel: providerShortName(row.account.providerName, language),
       value: row.value,
       low,
       focus: isFocus,

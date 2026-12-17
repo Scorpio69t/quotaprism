@@ -14,7 +14,7 @@ use std::sync::{
 use std::time::{Duration, Instant};
 use tauri::{
     menu::{Menu, MenuItem},
-    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent, TrayIconId},
+    tray::{TrayIconBuilder, TrayIconEvent, TrayIconId},
     Emitter, Manager, PhysicalPosition, PhysicalSize, State, WindowEvent,
 };
 use tauri_plugin_notification::NotificationExt;
@@ -293,7 +293,6 @@ fn bump_hover_generation(app: &tauri::AppHandle) {
 fn show_panel(
     app: &tauri::AppHandle,
     position: PhysicalPosition<f64>,
-    focus: bool,
 ) -> Result<tauri::WebviewWindow, PublicError> {
     let panel = window(app, "panel")?;
     let monitors = panel.available_monitors().map_err(public_error)?;
@@ -328,34 +327,16 @@ fn show_panel(
         .set_position(PhysicalPosition::new(x, y))
         .map_err(public_error)?;
     panel.show().map_err(public_error)?;
-    if focus {
-        panel.set_focus().map_err(public_error)?;
-    }
     Ok(panel)
-}
-
-fn toggle_panel(
-    app: &tauri::AppHandle,
-    position: PhysicalPosition<f64>,
-) -> Result<(), PublicError> {
-    bump_hover_generation(app);
-    let panel = window(app, "panel")?;
-    if panel.is_visible().map_err(public_error)? {
-        // A hover-opened panel has not taken focus yet; the first click keeps
-        // it open (and makes it keyboard-usable) instead of dismissing it.
-        if !panel.is_focused().map_err(public_error)? {
-            return panel.set_focus().map_err(public_error);
-        }
-        return panel.hide().map_err(public_error);
-    }
-    show_panel(app, position, true).map(|_| ())
 }
 
 /// Hovering the tray icon opens the panel without stealing focus (after a
 /// short dwell so sweeping across the tray does not flash windows). A watcher
 /// keeps it open while the pointer is on the icon or inside the panel, and
-/// hides it once the pointer has been elsewhere for a moment. Clicking into
-/// the panel focuses it; from then on the normal focus-loss rule hides it.
+/// hides it once the pointer has been elsewhere for a moment. Left-click is
+/// deliberately unused so pressing and dragging the tray icon never pops the
+/// panel; clicking into the panel focuses it, and from then on the normal
+/// focus-loss rule hides it.
 fn schedule_hover_open(
     app: tauri::AppHandle,
     position: PhysicalPosition<f64>,
@@ -384,7 +365,7 @@ fn schedule_hover_open(
             if panel.is_visible().unwrap_or(false) {
                 return;
             }
-            if show_panel(&app, position, false).is_err() {
+            if show_panel(&app, position).is_err() {
                 return;
             }
             let mut outside_since: Option<Instant> = None;
@@ -801,14 +782,6 @@ fn main() {
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| match event {
-                    TrayIconEvent::Click {
-                        position,
-                        button: MouseButton::Left,
-                        button_state: MouseButtonState::Up,
-                        ..
-                    } => {
-                        log_result(toggle_panel(tray.app_handle(), position));
-                    }
                     TrayIconEvent::Enter { position, rect, .. } => {
                         schedule_hover_open(tray.app_handle().clone(), position, rect);
                     }

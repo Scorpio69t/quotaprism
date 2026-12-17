@@ -418,7 +418,10 @@ export function ConnectProvider({
                   spellCheck={false}
                   aria-label={pick(copy.apiKeyLabel, language)}
                   aria-describedby="connect-key-help"
-                  placeholder={pick(copy.keyPlaceholder, language)}
+                  placeholder={pick(
+                    entry.keyPlaceholder ?? copy.keyPlaceholder,
+                    language,
+                  )}
                 />
                 <button
                   type="button"

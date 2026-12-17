@@ -372,8 +372,8 @@ export const copy = {
   },
   trayHintTitle: { zh: "找不到托盘图标？", en: "Can't find the tray icon?" },
   trayHintBody: {
-    zh: "QuotaPrism 关闭主窗口后仍在后台监控。Windows 11 默认把新托盘图标收在任务栏右下角的 ^ 溢出区：点击 ^ 找到 QuotaPrism 图标，把它拖到任务栏即可常驻；左键点击图标打开快捷面板。",
-    en: "QuotaPrism keeps monitoring after the main window closes. Windows 11 hides new tray icons in the ^ overflow area near the clock: click ^, find QuotaPrism, and drag it onto the taskbar. Left-click the icon to open the quick panel.",
+    zh: "QuotaPrism 关闭主窗口后仍在后台监控。Windows 11 默认把新托盘图标收在任务栏右下角的 ^ 溢出区：点击 ^ 找到 QuotaPrism 图标，按住左键拖到任务栏即可常驻；鼠标停留在图标上即可打开快捷面板。",
+    en: "QuotaPrism keeps monitoring after the main window closes. Windows 11 hides new tray icons in the ^ overflow area near the clock: click ^, find QuotaPrism, and hold the left button to drag it onto the taskbar. Hover the icon to open the quick panel.",
   },
   trayHintDismiss: { zh: "知道了", en: "Got it" },
   localDatabase: { zh: "本机数据库", en: "Local database" },
@@ -781,6 +781,15 @@ export function quotaLabelFor(
 ): string {
   if (language === "en") return quota.label;
   const labels: Record<string, string> = {
+    rolling: "5 小时窗口",
+    "five-hour": "5 小时窗口",
+    weekly: "每周窗口",
+    credits: "积分窗口",
+    tokens: "Token 额度",
+    "monthly-total": "月度总额度",
+    "monthly-code": "月度 Code 额度",
+    "mcp-monthly": "MCP 月用量",
+    "token-plan-period": "Token Plan 周期积分",
     "usage-total": "总用量",
     "usage-daily": "今日用量（UTC）",
     "usage-weekly": "本周用量（UTC）",
@@ -791,6 +800,16 @@ export function quotaLabelFor(
     "key-limit-monthly": "密钥积分上限 · 每月",
     "key-limit-unlimited": "密钥积分上限 · 无限制",
     "key-limit": "密钥积分上限",
+  };
+  const byLabel: Record<string, string> = {
+    "5-hour window": "5 小时窗口",
+    "Weekly window": "每周窗口",
+    "Monthly credits": "积分窗口",
+    "Token allowance": "Token 额度",
+    "Monthly total quota": "月度总额度",
+    "Monthly Code quota": "月度 Code 额度",
+    "MCP usage · monthly": "MCP 月用量",
+    "Token Plan credits": "Token Plan 周期积分",
   };
   if (quota.windowId === "key-limit") {
     const suffix = quota.label.endsWith("· daily")
@@ -804,7 +823,7 @@ export function quotaLabelFor(
             : "key-limit";
     return labels[suffix];
   }
-  return labels[quota.windowId] ?? quota.label;
+  return labels[quota.windowId] ?? byLabel[quota.label] ?? quota.label;
 }
 
 /* ---------- R1: short labels, relative time, unified periods, misc copy ---------- */
@@ -816,10 +835,15 @@ export function quotaShortLabel(
   language: Language,
 ): string {
   const shorts: Record<string, Pair> = {
-    rolling: { zh: "5h", en: "5h" },
+    rolling: { zh: "5 小时", en: "5h" },
+    "five-hour": { zh: "5 小时", en: "5h" },
     weekly: { zh: "每周", en: "Weekly" },
     credits: { zh: "积分", en: "Credits" },
-    token: { zh: "Token", en: "Token" },
+    tokens: { zh: "Token", en: "Token" },
+    "monthly-total": { zh: "月总额", en: "Mo. total" },
+    "monthly-code": { zh: "月 Code", en: "Mo. Code" },
+    "mcp-monthly": { zh: "MCP 月", en: "MCP" },
+    "token-plan-period": { zh: "周期积分", en: "Credits" },
     "usage-total": { zh: "总用量", en: "Total" },
     "usage-daily": { zh: "今日", en: "Daily" },
     "usage-weekly": { zh: "本周", en: "Weekly" },
@@ -827,8 +851,44 @@ export function quotaShortLabel(
   };
   const hit = shorts[windowId];
   if (hit) return pick(hit, language);
+  const byLabel: Record<string, Pair> = {
+    "5-hour window": { zh: "5 小时", en: "5h" },
+    "Weekly window": { zh: "每周", en: "Weekly" },
+    "Monthly total quota": { zh: "月总额", en: "Mo. total" },
+    "Monthly Code quota": { zh: "月 Code", en: "Mo. Code" },
+    "MCP usage · monthly": { zh: "MCP 月", en: "MCP" },
+    "Token Plan credits": { zh: "周期积分", en: "Credits" },
+  };
+  const byLabelHit = byLabel[label];
+  if (byLabelHit) return pick(byLabelHit, language);
   const segment = label.split("·")[0].trim();
   return segment.split(/[\s]/)[0] || segment;
+}
+
+/**
+ * Short provider caption for the hero dot chart (two-line column label).
+ * Strips region suffixes so "GLM Coding Plan (CN)" becomes "GLM"; full names
+ * stay visible in the focus block and account rows.
+ */
+export function providerShortName(
+  providerName: string,
+  language: Language,
+): string {
+  const base = providerName
+    .replace(/\s*\((?:CN|Global)\)\s*$/i, "")
+    .trim()
+    .toLowerCase();
+  if (base.includes("kimi") && base.includes("open platform")) {
+    return pick({ zh: "Kimi 平台", en: "Kimi Platform" }, language);
+  }
+  if (base.includes("kimi")) return "Kimi Code";
+  if (base.includes("minimax")) return "MiniMax";
+  if (base.includes("glm")) return "GLM";
+  if (base.includes("mimo") && base.includes("token plan")) return "MiMo Plan";
+  if (base.includes("mimo")) return "MiMo";
+  if (base.includes("deepseek")) return "DeepSeek";
+  if (base.includes("openrouter")) return "OpenRouter";
+  return providerName.trim().split(/\s+/)[0] || providerName.trim();
 }
 
 /** Relative freshness (prototype data.js agoLabel): 刚刚 / x 分钟前 / x 小时前… */
@@ -950,6 +1010,7 @@ export type ConnectProviderEntry = {
   letter: string;
   tagline: Pair;
   desc: Pair;
+  keyPlaceholder?: Pair;
   regions?: readonly ConnectRegion[];
 };
 
@@ -967,6 +1028,10 @@ export const connectProviders: readonly ConnectProviderEntry[] = [
       zh: "余额查询 · 官方 API",
       en: "Balance · Official API",
     },
+    keyPlaceholder: {
+      zh: "粘贴 DeepSeek API Key",
+      en: "Paste your DeepSeek API key",
+    },
     desc: {
       zh: "读取官方 API 账户余额：可用、赠送与充值金额按币种分别显示，不推算额度百分比。",
       en: "Reads official account balances: available, granted, and topped-up amounts per currency, with no invented percentages.",
@@ -981,6 +1046,10 @@ export const connectProviders: readonly ConnectProviderEntry[] = [
       zh: "Key 限额与用量 · 官方 API",
       en: "Key limits & usage · Official API",
     },
+    keyPlaceholder: {
+      zh: "粘贴 OpenRouter API Key",
+      en: "Paste your OpenRouter API key",
+    },
     desc: {
       zh: "读取 API Key 的限额、剩余积分、日/周/月累计用量与免费模型等级计数；不把累计用量当作周期已用。",
       en: "Reads key limits, remaining credits, daily/weekly/monthly usage, and free-model tier counts without treating total usage as period usage.",
@@ -990,10 +1059,14 @@ export const connectProviders: readonly ConnectProviderEntry[] = [
     id: "kimi-code",
     name: "Kimi Code",
     mark: "kimi",
-    letter: "K",
+    letter: "KC",
     tagline: {
       zh: "套餐额度 · 5 小时 / 周 / 月",
       en: "Plan quota · 5-hour / weekly / monthly",
+    },
+    keyPlaceholder: {
+      zh: "粘贴 Kimi Code 专属 API Key",
+      en: "Paste your Kimi Code API key",
     },
     desc: {
       zh: "读取 Kimi Code 套餐的 5 小时窗口、7 天与月额度及重置时间；使用 Kimi Code 专属 API Key，不消耗模型额度。国内站与国际站账号体系独立。",
@@ -1008,10 +1081,14 @@ export const connectProviders: readonly ConnectProviderEntry[] = [
     id: "kimi-open-platform",
     name: "Kimi Open Platform",
     mark: "kimi",
-    letter: "K",
+    letter: "KP",
     tagline: {
       zh: "开放平台余额 · 官方 API",
       en: "Open Platform balance · Official API",
+    },
+    keyPlaceholder: {
+      zh: "粘贴所选站点的开放平台 API Key",
+      en: "Paste the Open Platform API key for the chosen site",
     },
     desc: {
       zh: "读取 Kimi 开放平台的可用、代金券与现金余额（国内站人民币、国际站美元）；这是余额，不代表推理配额。两站 API Key 不可混用。",
@@ -1034,10 +1111,14 @@ export const connectProviders: readonly ConnectProviderEntry[] = [
     id: "minimax",
     name: "MiniMax M Plan",
     mark: "minimax",
-    letter: "M",
+    letter: "MM",
     tagline: {
       zh: "M Plan 用量 · 5 小时 / 周",
       en: "M Plan usage · 5-hour / weekly",
+    },
+    keyPlaceholder: {
+      zh: "粘贴 M Plan 订阅 Key（非按量付费）",
+      en: "Paste your M Plan subscription key (not PAYG)",
     },
     desc: {
       zh: "读取 MiniMax M Plan 订阅 Key 的 5 小时与周窗口已用百分比和重置时间；按量付费 Key 与订阅 Key 不能混用。国内站与国际站账号独立。",
@@ -1057,6 +1138,10 @@ export const connectProviders: readonly ConnectProviderEntry[] = [
       zh: "Coding Plan 额度 · 5 小时 / 周",
       en: "Coding Plan quota · 5-hour / weekly",
     },
+    keyPlaceholder: {
+      zh: "粘贴 Coding Plan 专用 API Key",
+      en: "Paste your Coding Plan API key",
+    },
     desc: {
       zh: "读取 GLM Coding Plan 的 5 小时、周窗口已用百分比与重置时间，以及 MCP 月用量；使用 Coding Plan 专用 API Key。国内站与国际站账号独立。",
       en: "Reads GLM Coding Plan 5-hour and weekly used percentages with reset times plus the monthly MCP allowance, using a Coding Plan API key. China and Global accounts are independent.",
@@ -1075,6 +1160,10 @@ export const connectProviders: readonly ConnectProviderEntry[] = [
       zh: "API 余额 · 官方 API",
       en: "API balance · Official API",
     },
+    keyPlaceholder: {
+      zh: "粘贴普通 API Key（sk- 开头）",
+      en: "Paste your normal sk- API key",
+    },
     desc: {
       zh: "使用普通 API Key（sk-）读取小米 MiMo 平台账户的总可用、赠金与现金余额，不推算额度百分比。",
       en: "Reads Xiaomi MiMo total available, gift and cash balances with a normal sk- API key, with no invented percentages.",
@@ -1084,10 +1173,14 @@ export const connectProviders: readonly ConnectProviderEntry[] = [
     id: "mimo-token-plan",
     name: "MiMo Token Plan",
     mark: "mimo",
-    letter: "Mi",
+    letter: "TP",
     tagline: {
       zh: "套餐积分 · 官方 API",
       en: "Plan credits · Official API",
+    },
+    keyPlaceholder: {
+      zh: "粘贴 Token Plan 专属 Key（tp- 开头）",
+      en: "Paste your Token Plan tp- key",
     },
     desc: {
       zh: "使用 Token Plan 专属 API Key（tp-）读取当前计费周期的积分总额、已用、剩余与重置时间。",

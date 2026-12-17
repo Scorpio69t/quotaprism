@@ -345,3 +345,24 @@ test("R5: the toast is driven by the motion entry alone", () => {
   expect(appCss).not.toMatch(/@keyframes\s+toast-in/);
   expect(appCss).not.toMatch(/@keyframes\s+toast-out/);
 });
+
+test("polish: dot captions are two-line without ellipsis and row source tags stay whole", () => {
+  const label = parseDeclarations(blocks.get(".dot-col-label") ?? "");
+  expect(label.get("display")).toBe("flex");
+  expect(label.get("flex-direction")).toBe("column");
+  expect(label.has("text-overflow")).toBe(false);
+  expect(label.has("overflow")).toBe(false);
+  expect(
+    parseDeclarations(blocks.get(".dot-col-window") ?? "").get("color"),
+  ).toBe("rgba(255, 255, 255, 0.62)");
+  const meta = parseDeclarations(blocks.get(".row-id > .row-meta") ?? "");
+  expect(meta.get("display")).toBe("flex");
+  const alias = parseDeclarations(blocks.get(".row-id .row-alias") ?? "");
+  expect(alias.get("text-overflow")).toBe("ellipsis");
+  const source = parseDeclarations(blocks.get(".row-id .src-tag") ?? "");
+  expect(source.get("flex")).toBe("none");
+  const vault = parseDeclarations(blocks.get(".vault-card") ?? "");
+  expect(vault.has("flex")).toBe(false);
+  const sideCard = parseDeclarations(blocks.get(".dash-side .card") ?? "");
+  expect(sideCard.get("padding")).toBe("14px 16px");
+});

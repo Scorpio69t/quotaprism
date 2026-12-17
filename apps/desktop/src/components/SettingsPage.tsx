@@ -14,6 +14,7 @@ import { ipc } from "../ipc";
 import { copy, intervalLabel, isZh, pick, type Language } from "../i18n";
 import {
   accountStatus,
+  markLetterFor,
   sourceLabel,
   statusLabel,
   type EvidenceStatus,
@@ -305,7 +306,7 @@ export function SettingsPage({
                           }
                           aria-hidden="true"
                         >
-                          {account.providerName.charAt(0)}
+                          {markLetterFor(account.providerName)}
                         </span>
                         <div className="sa-info">
                           <strong>{`${account.providerName} · ${account.alias}`}</strong>

@@ -13,8 +13,9 @@ export function litDotCount(value: number | null): number {
 
 export type DotColumn = {
   key: string;
-  /** Short column label: window label · provider short name. */
-  label: string;
+  /** Two-line column caption: short window label over short provider name. */
+  windowLabel: string;
+  providerLabel: string;
   value: number | null;
   low: boolean;
   focus: boolean;
@@ -79,8 +80,12 @@ export function DotChart({
             <div className="dot-stack" aria-hidden="true">
               {dots}
             </div>
-            <span className="dot-col-label" title={column.label}>
-              {column.label}
+            <span
+              className="dot-col-label"
+              title={`${column.windowLabel} · ${column.providerLabel}`}
+            >
+              <span className="dot-col-window">{column.windowLabel}</span>
+              <span className="dot-col-provider">{column.providerLabel}</span>
             </span>
           </div>
         );

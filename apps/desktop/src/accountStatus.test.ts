@@ -7,12 +7,18 @@ import {
   isLowWindow,
   heroWindowRows,
   markClassFor,
+  markLetterFor,
   sourceLabel,
   sourceTagClass,
   windowValueText,
   type ValueStrings,
 } from "./accountStatus";
-import { rowCopy } from "./i18n";
+import {
+  providerShortName,
+  quotaLabelFor,
+  quotaShortLabel,
+  rowCopy,
+} from "./i18n";
 import { litDotCount, DOT_COUNT } from "./components/DotChart";
 
 function window(over: Partial<QuotaWindow> = {}): QuotaWindow {
@@ -177,6 +183,95 @@ test("mark classes: providerId wins, name is the fallback, unknown falls back to
   // neutral fallback plate (no vendor class)
   expect(markClassFor(undefined, "Mystery Vendor")).toBe("");
   expect(markClassFor("other-id", "Mystery Vendor")).toBe("");
+});
+
+test("provider monograms and short chart captions cover mainstream providers", () => {
+  expect(markLetterFor("DeepSeek")).toBe("D");
+  expect(markLetterFor("OpenRouter")).toBe("OR");
+  expect(markLetterFor("Kimi Code (CN)")).toBe("KC");
+  expect(markLetterFor("Kimi Open Platform (Global)")).toBe("KP");
+  expect(markLetterFor("MiniMax M Plan (CN)")).toBe("MM");
+  expect(markLetterFor("GLM Coding Plan (CN)")).toBe("GL");
+  expect(markLetterFor("Xiaomi MiMo Balance")).toBe("Mi");
+  expect(markLetterFor("Xiaomi MiMo Token Plan")).toBe("TP");
+  expect(markLetterFor("Atlas Code")).toBe("A");
+  expect(providerShortName("GLM Coding Plan (CN)", "zh")).toBe("GLM");
+  expect(providerShortName("MiniMax M Plan (Global)", "zh")).toBe("MiniMax");
+  expect(providerShortName("Kimi Open Platform (CN)", "zh")).toBe("Kimi 平台");
+  expect(providerShortName("Kimi Open Platform (CN)", "en")).toBe(
+    "Kimi Platform",
+  );
+  expect(providerShortName("Xiaomi MiMo Token Plan", "zh")).toBe("MiMo Plan");
+  expect(providerShortName("Xiaomi MiMo Balance", "zh")).toBe("MiMo");
+});
+
+test("known provider windows localize in zh and keep provider labels in en", () => {
+  const five = window({
+    windowId: "five-hour",
+    label: "5-hour window",
+    unit: "percent",
+  });
+  const monthly = window({
+    windowId: "monthly-code",
+    label: "Monthly Code quota",
+    unit: "percent",
+  });
+  const credits = window({
+    windowId: "token-plan-period",
+    label: "Token Plan credits",
+    unit: "credit",
+  });
+  const legacy = window({
+    windowId: "legacy-id",
+    label: "5-hour window",
+    unit: "percent",
+  });
+  expect(quotaLabelFor(five, "zh")).toBe("5 小时窗口");
+  expect(quotaLabelFor(monthly, "zh")).toBe("月度 Code 额度");
+  expect(quotaLabelFor(credits, "zh")).toBe("Token Plan 周期积分");
+  expect(quotaLabelFor(legacy, "zh")).toBe("5 小时窗口");
+  expect(quotaLabelFor(five, "en")).toBe("5-hour window");
+  expect(quotaShortLabel("five-hour", "5-hour window", "zh")).toBe("5 小时");
+  expect(quotaShortLabel("five-hour", "5-hour window", "en")).toBe("5h");
+  expect(quotaShortLabel("monthly-code", "Monthly Code quota", "zh")).toBe(
+    "月 Code",
+  );
+  expect(quotaShortLabel("legacy-id", "5-hour window", "zh")).toBe("5 小时");
+});
+
+test("focus window tie-break prefers the sooner reset, then array order", () => {
+  const accounts = [
+    account([
+      window({
+        windowId: "later",
+        remainingPercent: 20,
+        usedPercent: 80,
+        resetAt: "2026-01-02T00:00:00Z",
+      }),
+    ]),
+    account([
+      window({
+        windowId: "sooner",
+        remainingPercent: 20,
+        usedPercent: 80,
+        resetAt: "2026-01-01T06:00:00Z",
+      }),
+    ]),
+    account([
+      window({
+        windowId: "no-reset",
+        remainingPercent: 20,
+        usedPercent: 80,
+      }),
+    ]),
+  ];
+  expect(focusWindow(accounts, "remaining")?.window.windowId).toBe("sooner");
+  expect(focusWindow(accounts, "used")?.window.windowId).toBe("sooner");
+  const noResets = [
+    account([window({ windowId: "first", remainingPercent: 5 })]),
+    account([window({ windowId: "second", remainingPercent: 5 })]),
+  ];
+  expect(focusWindow(noResets, "remaining")?.window.windowId).toBe("first");
 });
 
 test("focus window: remaining takes the known minimum, used the known maximum", () => {

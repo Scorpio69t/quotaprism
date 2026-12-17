@@ -146,6 +146,29 @@ export function markClassFor(
   return "";
 }
 
+/** Compact two-letter monogram shown inside provider marks (rows/tray/detail). */
+export function markLetterFor(providerName: string): string {
+  const name = providerName.toLowerCase();
+  if (name.includes("openrouter")) return "OR";
+  if (name.includes("kimi") && name.includes("open platform")) return "KP";
+  if (name.includes("kimi code") || name === "kimi") return "KC";
+  if (name.includes("minimax")) return "MM";
+  if (name.includes("glm")) return "GL";
+  if (name.includes("mimo")) {
+    return name.includes("token plan") ? "TP" : "Mi";
+  }
+  if (name.includes("deepseek")) return "D";
+  const trimmed = providerName.trim();
+  return trimmed ? trimmed.charAt(0).toUpperCase() : "?";
+}
+
+function resetTimestamp(window: QuotaWindow): number | null {
+  const raw = window.resetAt ?? window.nextRecoveryAt;
+  if (!raw) return null;
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export type WindowRef = {
   account: AccountSnapshot;
   window: QuotaWindow;
@@ -241,6 +264,19 @@ export function focusWindow(
       }
       if (view === "remaining" ? value < best.value : value > best.value) {
         best = { account, window, value };
+        continue;
+      }
+      // Equal percentages: focus the window that resets next so the hero
+      // points at the most time-sensitive quota instead of array order.
+      if (value === best.value) {
+        const candidateReset = resetTimestamp(window);
+        const bestReset = resetTimestamp(best.window);
+        if (
+          candidateReset !== null &&
+          (bestReset === null || candidateReset < bestReset)
+        ) {
+          best = { account, window, value };
+        }
       }
     }
   }

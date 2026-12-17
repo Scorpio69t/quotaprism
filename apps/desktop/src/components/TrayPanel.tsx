@@ -14,6 +14,7 @@ import type { AccountSnapshot, Balance } from "../generated/types";
 import {
   accountStatus,
   balanceLabel,
+  markLetterFor,
   quotaLabel,
   sourceLabel,
   isLowWindow,
@@ -150,7 +151,7 @@ function TrayRow({
           }
           aria-hidden="true"
         >
-          {account.providerName.charAt(0)}
+          {markLetterFor(account.providerName)}
         </span>
         <div className="ta-name">
           <strong>{account.providerName}</strong>

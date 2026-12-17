@@ -37,6 +37,7 @@ import {
   accountStatus,
   balanceLabel,
   markClassFor,
+  markLetterFor,
   quotaLabel,
   sourceLabel,
   statusLabel,
@@ -388,7 +389,7 @@ export function AccountDetailPage({
       className={markClass ? `provider-mark ${markClass}` : "provider-mark"}
       aria-hidden="true"
     >
-      {summary.providerName.charAt(0)}
+      {markLetterFor(summary.providerName)}
     </span>
   );
 

@@ -16,6 +16,7 @@ import {
   accountStatus,
   balanceLabel,
   isLowWindow,
+  markLetterFor,
   quotaLabel,
   sourceLabel,
   sourceTagClass,
@@ -164,12 +165,19 @@ export function AccountRow({
               }
               aria-hidden="true"
             >
-              {account.providerName.charAt(0)}
+              {markLetterFor(account.providerName)}
             </span>
             <span className="row-id">
-              <strong>{account.providerName}</strong>
-              <span>
-                <span className="row-alias">{account.alias}</span> ·{" "}
+              <strong title={account.providerName}>
+                {account.providerName}
+              </strong>
+              <span className="row-meta">
+                <span className="row-alias" title={account.alias}>
+                  {account.alias}
+                </span>
+                <span className="row-meta-sep" aria-hidden="true">
+                  ·
+                </span>
                 <span
                   className={
                     sourceTagClass(evidence)

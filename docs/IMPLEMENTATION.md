@@ -391,6 +391,18 @@ M1 门槛：Mock provider 与本地 fixture 能完成全部主要流程；失败
 - **连接流程与运行时**：`AccountService` 注册 12 个真实适配器（加 Demo 共 13 个 `ProviderSummary`）；Tauri/前端 IPC 合并为 `connect_provider(provider_id, alias, api_key)`。连接页目录扩展为 8 个入口（DeepSeek、OpenRouter、Kimi Code、Kimi Open Platform、MiniMax M Plan、GLM Coding Plan、Xiaomi MiMo、MiMo Token Plan）；Kimi/MiniMax/GLM 表单新增“账号站点”（国内站默认/国际站）原生 radio，提交映射到独立适配器 ID，不跨站重试。新增 `no_active_plan`/`provider_error` 错误文案、供应商标记颜色与 `markClassFor` 映射。计划中胶囊更新为通义千问/百炼与腾讯混元/TokenHub（官方额度分别依赖控制台会话/阿里云 AK-SK 与云 API TC3 签名，不适合单一 API Key，本阶段不接入）+ Codex + Claude Code。
 - **测试与验证**：Rust 新增 24 项 provider 离线单测与 10 项 `#[ignore]` 真实授权 smoke（正常/零值/缺失/多窗口/新老形态/业务错误/无套餐/请求头与主机/错误脱敏）；前端 `connect-page.test.tsx` 覆盖 8 个入口、站点默认国内与切换后提交 `minimax-global`、无区域供应商不显示站点选择；`accountStatus.test.ts` 覆盖新供应商标记。文档与 README 中英文同步。真实账户 smoke 待用户用各平台 Key 执行（环境变量与测试名见 `docs/PROVIDERS.md`）；验证记录不包含任何密钥或账户数据。
 
+### UI 打磨与托盘交互修正（2026-12-17 后续）
+
+用户实测连接 GLM / MiniMax 账户后反馈：点阵图与来源标签截断、部分卡片过大、托盘左键会弹出面板影响长按拖动。本轮打磨：
+
+- **托盘仅悬停展开**：移除 `TrayIconEvent::Click` 与 `toggle_panel`，左键不再弹出/收起面板，保留给 Windows 系统长按拖动；悬停 Enter 180ms 后打开面板（不抢焦点），指针离开图标和面板约 420ms 自动收起，面板内点击聚焦后按失焦规则隐藏，右键菜单不变。同步更新托盘提示横幅与 README / UI 文档文案。
+- **点阵图标签**：`DotChart` 改为两行短标签（短窗口名 / 供应商短名，去掉 `(CN)/(Global)` 后缀，如 `5 小时` / `GLM`、`每周` / `MiniMax`），移除 `text-overflow: ellipsis` 截断；`quotaLabelFor` / `quotaShortLabel` 为 `five-hour/weekly/monthly-total/monthly-code/mcp-monthly/token-plan-period` 等新窗口补齐中文标签与回退映射（含 `rolling/credits/tokens` 演示窗口）。
+- **来源标签与账户行**：`row-meta` 改为 flex 布局，别名可省略但 `src-tag` 固定完整显示（`官方 API · 实验性`）；名称列拓宽至 156–208px（紧凑断点 132–176px），长供应商名（如 `Kimi Open Platform (CN)`）完整显示；行内边距与窗口间距收紧。
+- **其他供应商细节**：`markLetterFor()` 统一各行/详情/托盘/设置/连接页的供应商字母标记（`D / OR / KC / KP / MM / GL / Mi / TP`）；连接表单按供应商显示 Key 占位提示（如 `M Plan 订阅 Key（非按量付费）`、`tp- 专属 Key`）。
+- **卡片尺寸收紧**：右侧状态/快捷/Vault 卡统一紧凑内边距（14px 16px），Vault 卡移除 `flex: 1` 不再拉伸成超高卡片，快捷操作第三按钮占满一行；Hero 内边距/点阵行距收紧（点 7px 不变，行距 4→3px）；账户行与连接页供应商卡（13px 15px 内边距、11.5px 描述）更紧凑。
+- **聚焦选择逻辑**：`focusWindow` 在剩余最低/已用最高出现相同百分比时，优先选择重置时间更近的窗口，其次保持数组顺序（避免相等值靠添加顺序决定焦点）。
+- **测试与验证**：新增 `accountStatus.test.ts` 覆盖字母标记、短标签、窗口标签本地化与聚焦并列规则；`connect-page.test.tsx` 覆盖按供应商 Key 占位提示；`styles-layout.test.ts` 锁定两行点阵标签无省略号、来源标签不收缩、Vault 卡不再 `flex: 1` 与侧栏紧凑内边距；`r1-review.test.tsx` F15 迁移到两行标签结构。真实窗口（release）验证：点阵图四列显示 `5 小时/GLM`、`每周/GLM`、`5 小时/MiniMax`、`每周/MiniMax` 无截断；账户行来源标签完整显示、标记为 `GL/MM/D`；连接页 8 张卡更紧凑且字母一致。左键拖动/悬停托盘需在 Windows 任务栏托盘区人工复核（本机未自动化拖动托盘图标）。
+
 ## M3：v0.2 历史与订阅
 QP-030 历史保留策略和聚合（不跨单位、不重复共享池）；QP-031 历史视图和周期利用率；QP-032 续费与手动价格；QP-033 预测（最少样本、异常重置处理、不确定性）；QP-034 脱敏导出；QP-035 只读 CLI（权限明确，不输出 secret）。每项先写数据契约与测试。v0.2 不依赖网关。
 
