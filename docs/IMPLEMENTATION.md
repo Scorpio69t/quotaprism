@@ -365,6 +365,16 @@ M1 门槛：Mock provider 与本地 fixture 能完成全部主要流程；失败
 - **托盘修复与可发现性**：实机确认托盘图标与面板存在且可打开。Windows 11 默认把新托盘图标收进任务栏 `^` 溢出区，造成“没有托盘”的观感。新增主窗口首次提示横幅（`trayHintSeen` 持久化，可关闭；关闭主窗口且未看过提示时补发一次系统提示）；托盘面板的“设置 / 连接账户 / 打开仪表盘”改走新 IPC `open_main_view(view)`，显示主窗口并广播 `navigate://view` 切换到对应页面（此前三者都只显示总览）；托盘菜单文案随语言本地化，tooltip 显示账户数与低额度预警数；托盘 ID 固定为 `quotaprism`。
 - **验证**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace` 通过（prism-app 21、prism-storage 7、desktop 5 等）；`pnpm format:check`、`pnpm lint`、`pnpm typecheck`、`pnpm test`（201 项 UI + 3 项脚本）、`pnpm build`、`pnpm tauri build --no-bundle` 通过。Windows 实机（release 可执行文件）验证：首次启动中文界面与托盘提示横幅；通知页静默时段开关写入 SQLite `settings` 表（`user_version=3`），重启后保持开启；提示横幅关闭写入 `trayHintSeen`；托盘面板为中文，面板设置按钮能把主窗口切到“设置”页；`tray_icon_app` 隐藏窗口存在。未验证：macOS；真实账户完整周期自动刷新观测；系统通知桌面展示（本机 ToastEnabled=0）；Windows 11 托盘图标需用户从 `^` 拖到任务栏才能常驻可见。
 
+
+### 托盘交互修正（2026-12-17 后续）
+
+用户指出主窗口里的“托盘面板”页面是原型遗留、真实托盘面板应随托盘图标出现。本轮修正：
+
+- 移除主窗口内 `tray` 视图、侧栏“托盘面板”入口与快捷操作“托盘面板”按钮；`TrayPanel` 只由 `?panel=1` 托盘窗口渲染。清理对应 i18n 键（`trayNotes`、`tray_panel`、`shellTitles/Contexts.tray`）与旧测试，新增 `tray-panel.test.tsx` 直接覆盖托盘组件（展开明细、平衡/低价行、pin aria、双语、空态、相对时间、箭头键切换等）。
+- 托盘交互：悬停图标 180ms 后弹出面板（不抢焦点）；监视线程在指针停留于图标或面板内时保持打开，离开两者约 420ms 后自动收起；未固定且面板失焦时仍自动隐藏。左键点击托盘图标：悬停弹出的面板首次点击改为聚焦（便于键盘/点击操作），已聚焦时点击收起；右键菜单不变。
+- 实机验证（用户提供的真实 DeepSeek 账户）：启动新版后 `quota_snapshots.observed_at` 由启动前的 07:00:54Z 更新为 07:03:51Z（启动自动刷新成功）；在设置中改为 1 分钟刷新周期后，约 60 秒观察到 `observed_at` 再次更新（07:04:51Z，周期自动刷新成功），随后恢复默认 5 分钟设置；主窗口图标栏只剩总览/连接/设置三个入口、快捷操作不再出现托盘项；悬停托盘图标可弹出面板并随指针离开自动收起（桌面存在外部指针干扰，逐帧稳定性以逻辑与首次实测为准）。验证记录不包含密钥、账户名或金额。
+- 门禁：`cargo fmt --check`、`clippy -D warnings`、`cargo test --workspace`、`pnpm format:check`、`pnpm lint`、`pnpm typecheck`、`pnpm test`（199 项 + 3 项脚本）、`pnpm build`、`pnpm tauri build` 通过。
+
 ## M3：v0.2 历史与订阅
 QP-030 历史保留策略和聚合（不跨单位、不重复共享池）；QP-031 历史视图和周期利用率；QP-032 续费与手动价格；QP-033 预测（最少样本、异常重置处理、不确定性）；QP-034 脱敏导出；QP-035 只读 CLI（权限明确，不输出 secret）。每项先写数据契约与测试。v0.2 不依赖网关。
 

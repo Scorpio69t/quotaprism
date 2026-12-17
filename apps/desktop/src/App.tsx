@@ -225,7 +225,6 @@ type OverviewBodyProps = {
   onRemoveDemo: () => void;
   onRefreshAll: () => void;
   onAddAccount: () => void;
-  onOpenTray: () => void;
   onOpenSettings: () => void;
   onOpenDetail: (accountId: string) => void;
   onToast: (message: string) => void;
@@ -262,7 +261,6 @@ function OverviewBody({
   onRemoveDemo,
   onRefreshAll,
   onAddAccount,
-  onOpenTray,
   onOpenSettings,
   onOpenDetail,
   onToast,
@@ -429,7 +427,6 @@ function OverviewBody({
           language={language}
           onRefresh={onRefreshAll}
           onAddAccount={onAddAccount}
-          onOpenTray={onOpenTray}
           onOpenSettings={onOpenSettings}
         />
         <VaultCard
@@ -906,7 +903,6 @@ export function App() {
       onRemoveDemo={removeDemo}
       onRefreshAll={() => void action(ipc.refresh)}
       onAddAccount={openConnect}
-      onOpenTray={() => setView("tray")}
       onOpenSettings={() => setView("settings")}
       onOpenDetail={openDetail}
       onToast={pushToast}
@@ -1020,42 +1016,6 @@ export function App() {
                       setView("overview");
                     }}
                   />
-                )}
-                {view === "tray" && (
-                  <div className="tray-stage">
-                    <div className="tray-notes">
-                      <h2>{pick(copy.trayPanel, language)}</h2>
-                      <p>{pick(copy.trayNotes, language)}</p>
-                    </div>
-                    <TrayPanel
-                      accounts={trayAccountList}
-                      language={language}
-                      view={quotaView}
-                      onViewChange={setQuotaView}
-                      accountSort={accountSort}
-                      onAccountSortChange={setAccountSort}
-                      hasDemo={hasDemo}
-                      stale={refreshStatus?.stale ?? false}
-                      lowCount={lowCount ?? 0}
-                      threshold={lowThreshold}
-                      refreshInterval={refreshInterval}
-                      updatedAt={latestObservedAt}
-                      pinned={pinned}
-                      refreshInFlight={refreshStatus?.inFlight ?? false}
-                      markClassFor={markClassFor}
-                      evidenceFor={evidenceFor}
-                      onRefresh={() => void action(ipc.refresh)}
-                      onTogglePin={() =>
-                        void action(async () => {
-                          await ipc.setPanelPinned(!pinned);
-                          setPinned(!pinned);
-                        })
-                      }
-                      onOpenSettings={() => setView("settings")}
-                      onOpenDashboard={() => setView("overview")}
-                      onAddAccount={openConnect}
-                    />
-                  </div>
                 )}
                 {view === "settings" && (
                   <SettingsPage

@@ -8,7 +8,7 @@ use prism_core::{
 };
 use prism_security::KeyringSecretStore;
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
     Arc,
 };
 use std::time::{Duration, Instant};
@@ -23,6 +23,7 @@ const TRAY_ID: &str = "quotaprism";
 
 struct PanelState {
     pinned: AtomicBool,
+    hover_generation: AtomicU64,
 }
 
 struct AccountAppState(Arc<AccountService>);
@@ -261,6 +262,7 @@ fn set_panel_pinned(state: State<'_, PanelState>, pinned: bool) {
 
 #[tauri::command]
 fn hide_panel(app: tauri::AppHandle) -> Result<(), PublicError> {
+    bump_hover_generation(&app);
     window(&app, "panel")?.hide().map_err(public_error)
 }
 
@@ -291,14 +293,18 @@ fn window(app: &tauri::AppHandle, label: &str) -> Result<tauri::WebviewWindow, P
         .ok_or_else(|| public_error(format!("Window '{label}' is unavailable")))
 }
 
-fn toggle_panel(
+fn bump_hover_generation(app: &tauri::AppHandle) {
+    if let Some(state) = app.try_state::<PanelState>() {
+        state.hover_generation.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+fn show_panel(
     app: &tauri::AppHandle,
     position: PhysicalPosition<f64>,
-) -> Result<(), PublicError> {
+    focus: bool,
+) -> Result<tauri::WebviewWindow, PublicError> {
     let panel = window(app, "panel")?;
-    if panel.is_visible().map_err(public_error)? {
-        return panel.hide().map_err(public_error);
-    }
     let monitors = panel.available_monitors().map_err(public_error)?;
     let monitor = monitors
         .iter()
@@ -331,7 +337,110 @@ fn toggle_panel(
         .set_position(PhysicalPosition::new(x, y))
         .map_err(public_error)?;
     panel.show().map_err(public_error)?;
-    panel.set_focus().map_err(public_error)
+    if focus {
+        panel.set_focus().map_err(public_error)?;
+    }
+    Ok(panel)
+}
+
+fn toggle_panel(
+    app: &tauri::AppHandle,
+    position: PhysicalPosition<f64>,
+) -> Result<(), PublicError> {
+    bump_hover_generation(app);
+    let panel = window(app, "panel")?;
+    if panel.is_visible().map_err(public_error)? {
+        // A hover-opened panel has not taken focus yet; the first click keeps
+        // it open (and makes it keyboard-usable) instead of dismissing it.
+        if !panel.is_focused().map_err(public_error)? {
+            return panel.set_focus().map_err(public_error);
+        }
+        return panel.hide().map_err(public_error);
+    }
+    show_panel(app, position, true).map(|_| ())
+}
+
+/// Hovering the tray icon opens the panel without stealing focus (after a
+/// short dwell so sweeping across the tray does not flash windows). A watcher
+/// keeps it open while the pointer is on the icon or inside the panel, and
+/// hides it once the pointer has been elsewhere for a moment. Clicking into
+/// the panel focuses it; from then on the normal focus-loss rule hides it.
+fn schedule_hover_open(
+    app: tauri::AppHandle,
+    position: PhysicalPosition<f64>,
+    icon_rect: tauri::Rect,
+) {
+    let generation = app
+        .state::<PanelState>()
+        .hover_generation
+        .fetch_add(1, Ordering::SeqCst)
+        + 1;
+    let _ = std::thread::Builder::new()
+        .name("tray-hover-open".into())
+        .spawn(move || {
+            std::thread::sleep(Duration::from_millis(180));
+            if app
+                .state::<PanelState>()
+                .hover_generation
+                .load(Ordering::SeqCst)
+                != generation
+            {
+                return;
+            }
+            let Ok(panel) = window(&app, "panel") else {
+                return;
+            };
+            if panel.is_visible().unwrap_or(false) {
+                return;
+            }
+            if show_panel(&app, position, false).is_err() {
+                return;
+            }
+            let mut outside_since: Option<Instant> = None;
+            loop {
+                std::thread::sleep(Duration::from_millis(80));
+                let state = app.state::<PanelState>();
+                if state.pinned.load(Ordering::SeqCst) {
+                    return;
+                }
+                let Ok(panel) = window(&app, "panel") else {
+                    return;
+                };
+                if !panel.is_visible().unwrap_or(false) || panel.is_focused().unwrap_or(false) {
+                    return;
+                }
+                let (Ok(cursor), Ok(origin), Ok(size)) = (
+                    app.cursor_position(),
+                    panel.outer_position(),
+                    panel.outer_size(),
+                ) else {
+                    return;
+                };
+                let in_panel = cursor.x >= f64::from(origin.x)
+                    && cursor.y >= f64::from(origin.y)
+                    && cursor.x < f64::from(origin.x) + f64::from(size.width)
+                    && cursor.y < f64::from(origin.y) + f64::from(size.height);
+                let icon_position = icon_rect.position.to_physical::<f64>(1.0);
+                let icon_size = icon_rect.size.to_physical::<f64>(1.0);
+                let icon_left = icon_position.x - 4.0;
+                let icon_top = icon_position.y - 4.0;
+                let icon_right = icon_position.x + icon_size.width + 4.0;
+                let icon_bottom = icon_position.y + icon_size.height + 4.0;
+                let in_icon = cursor.x >= icon_left
+                    && cursor.y >= icon_top
+                    && cursor.x < icon_right
+                    && cursor.y < icon_bottom;
+                if in_panel || in_icon {
+                    outside_since = None;
+                } else {
+                    let since = *outside_since.get_or_insert_with(Instant::now);
+                    if since.elapsed() >= Duration::from_millis(420) {
+                        let _ = panel.hide();
+                        return;
+                    }
+                }
+            }
+        });
 }
 
 fn panel_position(
@@ -604,6 +713,7 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .manage(PanelState {
             pinned: AtomicBool::new(false),
+            hover_generation: AtomicU64::new(0),
         })
         .invoke_handler(tauri::generate_handler![
             get_overview,
@@ -700,16 +810,22 @@ fn main() {
                     "quit" => app.exit(0),
                     _ => {}
                 })
-                .on_tray_icon_event(|tray, event| {
-                    if let TrayIconEvent::Click {
+                .on_tray_icon_event(|tray, event| match event {
+                    TrayIconEvent::Click {
                         position,
                         button: MouseButton::Left,
                         button_state: MouseButtonState::Up,
                         ..
-                    } = event
-                    {
+                    } => {
                         log_result(toggle_panel(tray.app_handle(), position));
                     }
+                    TrayIconEvent::Enter { position, rect, .. } => {
+                        schedule_hover_open(tray.app_handle().clone(), position, rect);
+                    }
+                    TrayIconEvent::Leave { .. } => {
+                        bump_hover_generation(tray.app_handle());
+                    }
+                    _ => {}
                 })
                 .build(app)?;
             app.manage(TrayMenuState {

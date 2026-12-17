@@ -47,10 +47,6 @@ export const copy = {
   stale: { zh: "过期", en: "Stale" },
   // tray panel v3
   trayPanel: { zh: "托盘快捷面板", en: "Tray quick panel" },
-  trayNotes: {
-    zh: "贴近系统托盘的轻量窗口：一眼查看剩余与预警，展开账户详情，或跳转到完整仪表盘。",
-    en: "A lightweight panel anchored to the system tray: glance at remaining quota and alerts, expand an account, or jump to the full dashboard.",
-  },
   settingsNavLabel: { zh: "设置分类", en: "Settings sections" },
   trayAlerts: (n: number, language: Language): string =>
     language === "zh" ? `${n} 个预警` : `${n} alert${n === 1 ? "" : "s"}`,
@@ -277,7 +273,6 @@ export const copy = {
   },
   overview: { zh: "总览", en: "Overview" },
   connect_account: { zh: "连接账户", en: "Connect account" },
-  tray_panel: { zh: "托盘面板", en: "Tray panel" },
   primary_navigation: { zh: "主导航", en: "Primary navigation" },
   local_first_status: { zh: "本地优先状态", en: "Local-first status" },
   local_first_data_stays_on_device: {
@@ -751,7 +746,6 @@ export function thresholdMeta(threshold: number, language: Language): string {
 export const shellTitles: Record<string, Pair> = {
   overview: { zh: "仪表盘", en: "Dashboard" },
   connect: { zh: "连接账户", en: "Connect account" },
-  tray: { zh: "托盘面板", en: "Tray panel" },
   settings: { zh: "设置", en: "Settings" },
 };
 
@@ -761,7 +755,6 @@ export const shellContexts: Record<string, Pair> = {
     en: "Local-first · data stays on this device",
   },
   connect: { zh: "只读查询 · 不调用模型", en: "Read-only · no model calls" },
-  tray: { zh: "本地 · 只读监控", en: "Local · read-only" },
   settings: {
     zh: "偏好自动保存 · 主窗口与托盘同步",
     en: "Saved automatically · synced with the tray",

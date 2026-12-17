@@ -206,25 +206,6 @@ test("F8: search and notifications popovers are a single-slot mutex", async () =
   expect(screen.getAllByRole("dialog")).toHaveLength(1);
 });
 
-test("F9: the tray list ignores the dashboard search filter", async () => {
-  mount();
-  await screen.findByText("Atlas", { selector: ".row-id strong" });
-  // filter the dashboard down to one row…
-  fireEvent.click(screen.getByRole("button", { name: "Search accounts" }));
-  fireEvent.change(
-    screen.getByPlaceholderText("Filter by name, alias, or source"),
-    { target: { value: "First" } },
-  );
-  expect(screen.getAllByRole("article")).toHaveLength(1);
-  fireEvent.keyDown(document, { key: "Escape" });
-
-  // …the tray still lists every account
-  fireEvent.click(railButton("Tray panel"));
-  const panel = screen.getByLabelText("Tray quick panel");
-  expect(within(panel).getByText("First")).toBeInTheDocument();
-  expect(within(panel).getByText("Second")).toBeInTheDocument();
-});
-
 test("F15: dot-chart columns show the short window label", async () => {
   mount([
     account("account-1", "Atlas", "First", {
@@ -501,36 +482,6 @@ test("F27: a rejected clipboard write reports the failure", async () => {
   ).not.toBeInTheDocument();
 });
 
-test("F31: the tray head shows relative freshness", async () => {
-  mount();
-  await screen.findByText("Atlas", { selector: ".row-id strong" });
-  fireEvent.click(railButton("Tray panel"));
-  const updated = screen
-    .getByLabelText("Tray quick panel")
-    .querySelector(".tray-updated");
-  expect(updated?.textContent?.trim()).toMatch(
-    /^Updated (just now|\d+ (min|hr|d) ago)$/,
-  );
-});
-
-test("F32: kind-less tray balances fall back to the language-correct label", async () => {
-  mount([
-    account("account-1", "Atlas", "First", {
-      snapshot: {
-        observedAt: "2026-01-01T00:00:00Z",
-        source: "demo",
-        balanceSufficient: null,
-        balances: [{ amount: "5.00", currency: "USD", kind: null }],
-        windows: [],
-      },
-    }),
-  ]);
-  await screen.findByText("Atlas", { selector: ".row-id strong" });
-  fireEvent.click(railButton("Tray panel"));
-  const panel = screen.getByLabelText("Tray quick panel");
-  expect(within(panel).getByText("Balance $5.00")).toBeInTheDocument();
-});
-
 test("F34: every settings section renders its description exactly once", async () => {
   mount();
   await screen.findByText("Atlas", { selector: ".row-id strong" });
@@ -546,38 +497,4 @@ test("F34: every settings section renders its description exactly once", async (
   fireEvent.click(within(nav).getByRole("button", { name: "General" }));
   expect(screen.getByText("Planned")).toBeInTheDocument();
   expect(screen.queryByRole("switch")).not.toBeInTheDocument();
-});
-
-test("F35: the empty tray offers an actionable empty state", async () => {
-  mount([]);
-  fireEvent.click(railButton("Tray panel"));
-  const panel = screen.getByLabelText("Tray quick panel");
-  const empty = panel.querySelector(".empty-state");
-  if (!empty) throw new Error("tray empty state missing");
-  expect(
-    within(empty as HTMLElement).getByRole("heading", {
-      name: "No accounts yet",
-    }),
-  ).toBeInTheDocument();
-  expect(
-    within(empty as HTMLElement).getByText(
-      "Connect a read-only account from the dashboard to see a quick overview here.",
-    ),
-  ).toBeInTheDocument();
-  expect(
-    within(empty as HTMLElement).getByRole("button", { name: "Add account" }),
-  ).toBeInTheDocument();
-});
-
-test("F36: the tray sort pill carries the same leading icon as the list", async () => {
-  mount();
-  await screen.findByText("Atlas", { selector: ".row-id strong" });
-  fireEvent.click(railButton("Tray panel"));
-  const panel = screen.getByLabelText("Tray quick panel");
-  expect(
-    within(panel)
-      .getByRole("combobox", { name: "Sort accounts" })
-      .closest(".select-pill")
-      ?.querySelector("svg"),
-  ).not.toBeNull();
 });

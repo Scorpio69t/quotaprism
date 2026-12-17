@@ -45,9 +45,9 @@ type TrayPanelProps = {
   hasDemo: boolean;
   stale: boolean;
   lowCount: number;
-  /** Window-memory low threshold (R4). */
+  /** Persisted low threshold in percent. */
   threshold: number;
-  /** Window-memory refresh interval in seconds (0 = manual, R4). */
+  /** Persisted refresh interval in seconds (0 = manual). */
   refreshInterval: number;
   updatedAt: string | null;
   pinned: boolean;
@@ -252,9 +252,8 @@ function TrayRow({
 }
 
 /**
- * Tray panel v3 (views.js renderTray + renderTrayAcc): shared by the ?panel=1
- * window and the in-window tray view. 400×580 head / controls / expandable
- * rows / footer.
+ * Tray panel v3: rendered by the dedicated ?panel=1 tray window (opened from
+ * the system tray icon). 400×580 head / controls / expandable rows / footer.
  */
 export function TrayPanel({
   accounts,

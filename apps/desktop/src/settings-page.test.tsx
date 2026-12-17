@@ -215,15 +215,6 @@ test("the threshold slider retunes low states across status card, hero and tray"
   expect(legendCount(status, "Normal")).toBe("0");
   expect(screen.getByText("Below 25% threshold")).toBeInTheDocument();
 
-  // tray summary follows the same threshold
-  fireEvent.click(
-    within(
-      screen.getByRole("navigation", { name: "Primary navigation" }),
-    ).getByRole("button", { name: "Tray panel" }),
-  );
-  const panel = screen.getByLabelText("Tray quick panel");
-  expect(within(panel).getByText(/1 alert/)).toBeInTheDocument();
-
   // 15% default regression: the account is normal again
   fireEvent.click(
     within(

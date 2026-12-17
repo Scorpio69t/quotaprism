@@ -163,18 +163,6 @@ test("aria matrix: tablist/tab, img, status, expanded/current, icon labels", asy
       expect(button).toHaveAccessibleName();
     }
   }
-
-  // tray panel: aria-pressed on pin
-  fireEvent.click(
-    within(
-      screen.getByRole("navigation", { name: "Primary navigation" }),
-    ).getByRole("button", { name: "Tray panel" }),
-  );
-  expect(
-    within(screen.getByLabelText("Tray quick panel")).getByRole("button", {
-      name: "Pin panel",
-    }),
-  ).toHaveAttribute("aria-pressed", "false");
 });
 
 test("aria matrix: dialog + aria-modal on the removal flow", async () => {

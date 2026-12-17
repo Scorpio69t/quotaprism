@@ -1,13 +1,12 @@
 import {
   KeyRound,
   LayoutGrid,
-  PanelLeft,
   ShieldCheck,
   SlidersHorizontal,
 } from "lucide-react";
 import { copy, pick, type Language } from "../i18n";
 
-export type ShellView = "overview" | "connect" | "tray" | "settings";
+export type ShellView = "overview" | "connect" | "settings";
 
 type IconRailProps = {
   view: ShellView;
@@ -54,9 +53,9 @@ function BrandGauge() {
 }
 
 /**
- * 76px icon rail (DESIGN.md:55): brand gauge, four primary navigation buttons
- * (aria-current on the active one) and the bottom "local-first" shield button.
- * The shield explains itself with a toast (F6, prototype app.js:486-488).
+ * 76px icon rail: brand gauge, three primary navigation buttons (overview,
+ * connect, settings) and the bottom "local-first" shield button. The tray panel
+ * is a separate tray window and intentionally not a dashboard page.
  */
 export function IconRail({
   view,
@@ -78,11 +77,6 @@ export function IconRail({
       id: "connect",
       label: pick(copy.connect_account, language),
       icon: KeyRound,
-    },
-    {
-      id: "tray",
-      label: pick(copy.tray_panel, language),
-      icon: PanelLeft,
     },
     {
       id: "settings",

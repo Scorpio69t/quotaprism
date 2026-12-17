@@ -956,7 +956,7 @@ test("quick actions are keyboard reachable and drive their flows", async () => {
     name: "Primary navigation",
   });
 
-  for (const name of ["Refresh", "Add account", "Tray panel", "Settings"]) {
+  for (const name of ["Refresh", "Add account", "Settings"]) {
     const button = quickButton(name);
     button.focus();
     expect(button).toHaveFocus();
@@ -965,8 +965,10 @@ test("quick actions are keyboard reachable and drive their flows", async () => {
   fireEvent.click(quickButton("Refresh"));
   expect(ipc.refresh).toHaveBeenCalled();
 
-  fireEvent.click(quickButton("Tray panel"));
-  expect(screen.getByLabelText("Tray quick panel")).toBeInTheDocument();
+  // the tray panel is a real tray window, never a dashboard page
+  expect(
+    within(railNav).queryByRole("button", { name: "Tray panel" }),
+  ).toBeNull();
 
   fireEvent.click(within(railNav).getByRole("button", { name: "Overview" }));
   fireEvent.click(quickButton("Settings"));
@@ -1160,9 +1162,6 @@ test("switches shell views from the icon rail and marks the active nav item", as
     screen.getByRole("heading", { level: 1, name: "Settings" }),
   ).toBeInTheDocument();
   expect(overviewNav).not.toHaveAttribute("aria-current");
-
-  fireEvent.click(within(railNav).getByRole("button", { name: "Tray panel" }));
-  expect(screen.getByLabelText("Tray quick panel")).toBeInTheDocument();
 
   fireEvent.click(
     within(railNav).getByRole("button", { name: "Connect account" }),
@@ -1826,97 +1825,6 @@ test("hero empty state offers add-account and load-demo alongside the list empty
   ).toBeInTheDocument();
 });
 
-test("tray panel rows expand with source details, balances and the low line", async () => {
-  vi.mocked(ipc.getOverview).mockResolvedValue({
-    demo: true,
-    accounts: [
-      {
-        accountId: "account-1",
-        providerName: "Atlas",
-        alias: "First",
-        snapshot: {
-          observedAt: "2026-01-01T00:00:00Z",
-          source: "demo",
-          balanceSufficient: true,
-          balances: [
-            { amount: "24.50", currency: "USD", kind: "total" },
-            { amount: "10.00", currency: "USD", kind: "granted" },
-            { amount: "5.00", currency: "USD", kind: "topped_up" },
-          ],
-          windows: [
-            {
-              windowId: "main",
-              label: "Main",
-              unit: "request",
-              period: { kind: "rolling", seconds: 18000 },
-              used: "90",
-              remaining: "10",
-              limit: "100",
-              usedPercent: 90,
-              remainingPercent: 10,
-              resetAt: null,
-              nextRecoveryAt: null,
-            },
-          ],
-        },
-      },
-    ],
-  });
-  vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
-  render(<App />);
-  await screen.findByText("Atlas", { selector: ".row-id strong" });
-  fireEvent.click(
-    within(
-      screen.getByRole("navigation", { name: "Primary navigation" }),
-    ).getByRole("button", { name: "Tray panel" }),
-  );
-
-  const panel = screen.getByLabelText("Tray quick panel");
-  const expand = within(panel).getByRole("button", {
-    name: "Expand Atlas details",
-  });
-  expect(expand).toHaveAttribute("aria-expanded", "false");
-
-  fireEvent.click(expand);
-  expect(
-    within(panel).getByRole("button", { name: "Collapse Atlas details" }),
-  ).toHaveAttribute("aria-expanded", "true");
-  expect(within(panel).getByText("Source")).toBeVisible();
-  expect(within(panel).getByText("Last updated")).toBeVisible();
-  expect(within(panel).getByText("Interval")).toBeVisible();
-  // balances: one total line per currency + one aggregate splits line
-  expect(
-    within(panel).getByText("Available balance · USD"),
-  ).toBeInTheDocument();
-  expect(within(panel).getByText("USD")).toBeInTheDocument();
-  expect(
-    within(panel).getByText("Granted balance $10.00 · Topped-up balance $5.00"),
-  ).toBeInTheDocument();
-  // low quota hint row
-  expect(
-    within(panel).getByText("Low · below 15% threshold"),
-  ).toBeInTheDocument();
-  // expanded details must not link to an account detail page
-  expect(within(panel).queryByRole("link")).toBeNull();
-  expect(
-    within(panel).queryByText(/open account detail/i),
-  ).not.toBeInTheDocument();
-
-  // pin button drives set_panel_pinned with aria-pressed
-  const pin = within(panel).getByRole("button", { name: "Pin panel" });
-  expect(pin).toHaveAttribute("aria-pressed", "false");
-  fireEvent.click(pin);
-  expect(ipc.setPanelPinned).toHaveBeenCalledWith(true);
-
-  // footer actions
-  expect(
-    within(panel).getByRole("button", { name: "Open dashboard" }),
-  ).toBeInTheDocument();
-  expect(
-    within(panel).getByRole("button", { name: "Add account" }),
-  ).toBeInTheDocument();
-});
-
 test("settings appearance cards and language choice apply immediately", async () => {
   mockShellOverview();
   render(<App />);
@@ -1965,97 +1873,4 @@ test("settings appearance cards and language choice apply immediately", async ()
   );
   expect(screen.getByText("Planned")).toBeInTheDocument();
   expect(screen.queryByRole("switch")).not.toBeInTheDocument();
-});
-
-test("tray alert count matches the row status pills including balance-only lows", async () => {
-  // DeepSeek shape from the review: no windows, balances present,
-  // balanceSufficient false — accountStatus rule ④ says low
-  vi.mocked(ipc.getOverview).mockResolvedValue({
-    demo: true,
-    accounts: [
-      {
-        accountId: "account-1",
-        providerName: "DeepSeek",
-        alias: "Balance",
-        snapshot: {
-          observedAt: "2026-01-01T00:00:00Z",
-          source: "official_api",
-          balanceSufficient: false,
-          balances: [{ currency: "USD", amount: "0", kind: "total" }],
-          windows: [],
-        },
-      },
-      {
-        accountId: "account-2",
-        providerName: "Atlas",
-        alias: "Fine",
-        snapshot: {
-          observedAt: "2026-01-01T00:00:00Z",
-          source: "demo",
-          balanceSufficient: null,
-          balances: [],
-          windows: [
-            {
-              windowId: "main",
-              label: "Main",
-              unit: "request",
-              period: { kind: "fixed" },
-              used: "50",
-              remaining: "50",
-              limit: "100",
-              usedPercent: 50,
-              remainingPercent: 50,
-              resetAt: null,
-              nextRecoveryAt: null,
-            },
-          ],
-        },
-      },
-    ],
-  });
-  vi.mocked(ipc.onRefresh).mockResolvedValue(() => {});
-  render(<App />);
-  await screen.findByText("DeepSeek", { selector: ".row-id strong" });
-  fireEvent.click(
-    within(
-      screen.getByRole("navigation", { name: "Primary navigation" }),
-    ).getByRole("button", { name: "Tray panel" }),
-  );
-
-  const panel = screen.getByLabelText("Tray quick panel");
-  // summary counts by accountStatus — the balance-only low must be counted
-  expect(within(panel).getByText("2 accounts · 1 alert")).toBeInTheDocument();
-  // …and the row pill agrees (same rule chain)
-  expect(within(panel).getByText("Low")).toBeInTheDocument();
-  expect(within(panel).getByText("Normal")).toBeInTheDocument();
-  // the notification dot + entry use the same account-level source
-  expect(
-    document.querySelector("[data-notify-trigger] .notify-dot"),
-  ).not.toBeNull();
-});
-
-test("tray quota-view tabs switch with arrow keys", async () => {
-  mockShellOverview();
-  render(<App />);
-  await screen.findByText("Atlas", { selector: ".row-id strong" });
-  fireEvent.click(
-    within(
-      screen.getByRole("navigation", { name: "Primary navigation" }),
-    ).getByRole("button", { name: "Tray panel" }),
-  );
-  const tablist = within(screen.getByLabelText("Tray quick panel")).getByRole(
-    "tablist",
-    { name: "Quota view" },
-  );
-  const remainingTab = within(tablist).getByRole("tab", { name: "Remaining" });
-  const usedTab = within(tablist).getByRole("tab", { name: "Used" });
-  expect(remainingTab).toHaveAttribute("aria-selected", "true");
-
-  fireEvent.keyDown(remainingTab, { key: "ArrowRight" });
-  expect(usedTab).toHaveAttribute("aria-selected", "true");
-  expect(usedTab).toHaveFocus();
-
-  fireEvent.keyDown(usedTab, { key: "ArrowLeft" });
-  expect(remainingTab).toHaveAttribute("aria-selected", "true");
-  expect(remainingTab).toHaveFocus();
 });
