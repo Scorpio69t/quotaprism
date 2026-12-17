@@ -105,6 +105,32 @@ pub struct RefreshStatus {
     pub revision: u64,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize, TS, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AppSettings {
+    pub language: String,
+    pub theme: String,
+    pub refresh_interval_secs: u32,
+    pub low_threshold: u8,
+    pub notifications_enabled: bool,
+    pub quiet_hours: bool,
+    pub tray_hint_seen: bool,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            language: "zh".into(),
+            theme: "system".into(),
+            refresh_interval_secs: 300,
+            low_threshold: 15,
+            notifications_enabled: true,
+            quiet_hours: false,
+            tray_hint_seen: false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderSummary {
@@ -249,6 +275,7 @@ pub fn typescript_definitions() -> String {
         Balance::decl(&config),
         BalanceKind::decl(&config),
         PublicError::decl(&config),
+        AppSettings::decl(&config),
         ProviderSummary::decl(&config),
         AccountSummary::decl(&config),
         AccountDetail::decl(&config),

@@ -82,7 +82,7 @@ SQLite 单库，开启 foreign_keys，WAL 在目标平台验证；单写入队�
 当前 SQLite 保存账户及最近成功规范化快照。Demo 不随启动或刷新自动注入：仅在用户通过空态「加载 Demo 数据」显式调用 `load_demo` 时临时写入供本次会话预览，`remove_demo` 可立即清除；应用启动时还会清除旧版本遗留的 Demo 账户，Demo 不写入真实历史。不保存原始 HTTP 响应或密钥。新账户和首个快照事务写入；刷新只更新仍存在的账户，避免删除竞争后重建。凭据删除与 SQLite 删除不能原子化，可恢复操作记录和重试尚未实现。上述其他表及 v0.2 历史策略是目标，不代表均已创建。
 
 ## IPC 设计
-当前 IPC 使用 `PublicError { code, message }` 和生成的 DTO；`connect_deepseek(alias, api_key)` 与 `connect_openrouter(alias, api_key)` 仅用于新密钥提交，不提供已保存密钥读取。连接、删除及手动刷新通过账户/刷新事件通知窗口；刷新状态带进程内递增 revision。`load_demo` / `remove_demo` 是显式 Demo 预览入口，启动与刷新路径不会自动生成 Demo 账户。以下为建议契约，未列为已实现的命令和扩展错误字段仍是目标：
+当前 IPC 使用 `PublicError { code, message }` 和生成的 DTO。已实现命令：`get_overview`、`get_refresh_status`、`get_settings`、`update_settings`、`refresh`、`refresh_account`、`list_providers`、`list_accounts`、`get_account`、`add_account`、`connect_openrouter`、`connect_deepseek`、`update_account`、`remove_account`、`load_demo`、`remove_demo`、`open_main_view`、`set_panel_pinned`、`hide_panel`、`show_dashboard`。`update_settings` 将校验后的 `AppSettings`（默认中文、5 分钟刷新、15% 阈值、通知开启）写入 SQLite `settings` 表并广播 `settings://changed`；`refresh_account` 只刷新指定账户（复用 `prism-scheduler` 逐账户退避）；`open_main_view` 显示主窗口并广播 `navigate://view`（overview/settings/connect）。Tauri 启动线程在启动时刷新一次，随后按持久化刷新周期自动刷新并广播 `refresh://state`、`quota://updated`。事件 `settings://changed`、`navigate://view` 与既有 `quota://updated`、`refresh://state`、`accounts://changed` 一并构成窗口同步通道。`connect_deepseek(alias, api_key)` 与 `connect_openrouter(alias, api_key)` 仅用于新密钥提交，不提供已保存密钥读取。`load_demo` / `remove_demo` 是显式 Demo 预览入口，启动与刷新路径不会自动生成 Demo 账户。以下为建议契约，未列为已实现的命令和扩展错误字段仍是目标：
 | Command | 入参 | 出参 |
 |---|---|---|
 | list_providers | none | ProviderSummary[] |

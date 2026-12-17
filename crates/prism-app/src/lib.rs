@@ -1,11 +1,12 @@
-use chrono::Utc;
+use chrono::{Duration, Utc};
 use prism_core::{
-    AccountDetail, AccountSummary, AddAccountInput, Overview, ProviderSummary, PublicError,
-    RefreshStatus, SourceKind, UpdateAccountInput,
+    AccountDetail, AccountSummary, AddAccountInput, AppSettings, Overview, ProviderSummary,
+    PublicError, RefreshStatus, SourceKind, UpdateAccountInput,
 };
 use prism_providers::{
     CredentialedQuotaProvider, DeepSeekProvider, OpenRouterProvider, ProviderRegistry,
 };
+use prism_scheduler::{RefreshControl, RefreshError, RefreshErrorKind, RefreshScheduler};
 use prism_security::{SecretError, SecretRef, SecretStore, SecretValue};
 use prism_storage::{SqliteStore, StorageError, StoredAccount};
 use std::collections::HashMap;
@@ -141,6 +142,7 @@ pub struct AccountService {
     secrets: Arc<dyn SecretStore>,
     cache: OverviewCache,
     refresh_gate: Mutex<()>,
+    scheduler: Arc<RefreshScheduler>,
 }
 
 impl AccountService {
@@ -180,6 +182,7 @@ impl AccountService {
             secrets,
             cache: OverviewCache::default(),
             refresh_gate: Mutex::new(()),
+            scheduler: Arc::new(RefreshScheduler::system()),
         }
     }
 
@@ -194,6 +197,32 @@ impl AccountService {
 
     pub fn list_providers(&self) -> Vec<ProviderSummary> {
         self.providers.summaries()
+    }
+
+    pub fn settings(&self) -> AppSettings {
+        let Ok(store) = self.store.lock() else {
+            return AppSettings::default();
+        };
+        match store.load_setting(SETTINGS_KEY) {
+            Ok(Some(json)) => serde_json::from_str::<AppSettings>(&json)
+                .ok()
+                .filter(|settings| validate_settings(settings).is_ok())
+                .unwrap_or_default(),
+            _ => AppSettings::default(),
+        }
+    }
+
+    pub fn update_settings(&self, settings: AppSettings) -> Result<AppSettings, PublicError> {
+        validate_settings(&settings)?;
+        let json = serde_json::to_string(&settings).map_err(|_| PublicError {
+            code: "settings_storage_error".into(),
+            message: "Settings could not be serialized".into(),
+        })?;
+        let store = self.store.lock().map_err(lock_error)?;
+        store
+            .save_setting(SETTINGS_KEY, &json)
+            .map_err(storage_public_error)?;
+        Ok(settings)
     }
 
     pub fn list_accounts(&self) -> Result<Vec<AccountSummary>, PublicError> {
@@ -525,6 +554,56 @@ impl AccountService {
         result
     }
 
+    pub fn refresh_account(&self, account_id: &str) -> Result<Overview, PublicError> {
+        self.refresh_account_with_status(account_id, |_| Ok(()))
+    }
+
+    pub fn refresh_account_with_status(
+        &self,
+        account_id: &str,
+        on_started: impl FnOnce(&RefreshStatus) -> Result<(), PublicError>,
+    ) -> Result<Overview, PublicError> {
+        let _guard = match self.refresh_gate.try_lock() {
+            Ok(guard) => guard,
+            Err(TryLockError::WouldBlock) => {
+                return Err(PublicError {
+                    code: "refresh_in_progress".into(),
+                    message: "A refresh is already in progress".into(),
+                })
+            }
+            Err(TryLockError::Poisoned(error)) => return Err(lock_error(error)),
+        };
+        self.cache.begin_refresh();
+        let result =
+            on_started(&self.cache.status()).and_then(|()| self.refresh_account_inner(account_id));
+        match &result {
+            Ok(overview) => self.cache.record_success(overview.clone()),
+            Err(error) => self.cache.record_failure(error.clone()),
+        }
+        result
+    }
+
+    fn refresh_account_inner(&self, account_id: &str) -> Result<Overview, PublicError> {
+        let account = self
+            .store
+            .lock()
+            .map_err(lock_error)?
+            .list_stored_accounts()
+            .map_err(storage_public_error)?
+            .into_iter()
+            .find(|account| account.account_id == account_id)
+            .ok_or_else(|| account_not_found(account_id))?;
+        if account.provider_id != "demo" && account.enabled {
+            if let Err(mut error) = self.refresh_with_scheduler(&account) {
+                error.message = format!("{}: {}", account.alias, error.message);
+                return Err(error);
+            }
+        }
+        let overview = self.collect_overview()?;
+        self.cache.remember_snapshot(overview.clone());
+        Ok(overview)
+    }
+
     fn refresh_accounts_inner(&self) -> Result<Overview, PublicError> {
         let accounts = self
             .store
@@ -537,7 +616,7 @@ impl AccountService {
             .into_iter()
             .filter(|account| account.enabled && account.provider_id != "demo")
         {
-            if let Err(mut error) = self.refresh_one(&account) {
+            if let Err(mut error) = self.refresh_with_scheduler(&account) {
                 error.message = format!("{}: {}", account.alias, error.message);
                 if first_error.is_none() {
                     first_error = Some(error);
@@ -549,6 +628,26 @@ impl AccountService {
         match first_error {
             Some(error) => Err(error),
             None => Ok(overview),
+        }
+    }
+
+    fn refresh_with_scheduler(&self, account: &StoredAccount) -> Result<(), PublicError> {
+        let control = RefreshControl::default();
+        let outcome = self.scheduler.refresh(&account.account_id, &control, || {
+            self.refresh_one(account)
+                .map_err(scheduler_error_from_public)
+        });
+        match outcome.error {
+            None => Ok(()),
+            Some(error)
+                if matches!(
+                    error.kind,
+                    RefreshErrorKind::Skipped | RefreshErrorKind::Cancelled
+                ) =>
+            {
+                Ok(())
+            }
+            Some(error) => Err(public_error_from_refresh_error(error)),
         }
     }
 
@@ -600,6 +699,66 @@ fn to_account_summary(account: StoredAccount) -> AccountSummary {
         credential_ref: account.credential_ref,
         enabled: account.enabled,
         created_at: account.created_at,
+    }
+}
+
+const SETTINGS_KEY: &str = "app_settings";
+
+fn validate_settings(settings: &AppSettings) -> Result<(), PublicError> {
+    let invalid = || PublicError {
+        code: "invalid_settings".into(),
+        message: "Settings values are out of range".into(),
+    };
+    if !matches!(settings.language.as_str(), "zh" | "en") {
+        return Err(invalid());
+    }
+    if !matches!(settings.theme.as_str(), "system" | "light" | "dark") {
+        return Err(invalid());
+    }
+    if !matches!(settings.refresh_interval_secs, 0 | 60 | 300 | 900) {
+        return Err(invalid());
+    }
+    if !(1..=100).contains(&settings.low_threshold) {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+fn scheduler_error_from_public(error: PublicError) -> RefreshError {
+    let message = error.message;
+    match error.code.as_str() {
+        "auth_required" => RefreshError::auth(message),
+        "permission_denied" => RefreshError::permission(message),
+        "rate_limited" => RefreshError::rate_limit(Duration::minutes(1), message),
+        "network_error" => RefreshError::network(message),
+        "timeout" => RefreshError::timeout(message),
+        "invalid_provider_response" => RefreshError::schema(message),
+        "provider_not_found" => RefreshError::unsupported(message),
+        "storage_error"
+        | "secret_store_error"
+        | "credential_missing"
+        | "invalid_secret_reference" => RefreshError::storage(message),
+        _ => RefreshError::unknown(message),
+    }
+}
+
+fn public_error_from_refresh_error(error: RefreshError) -> PublicError {
+    let code = match error.kind {
+        RefreshErrorKind::Auth => "auth_required",
+        RefreshErrorKind::Permission => "permission_denied",
+        RefreshErrorKind::RateLimit => "rate_limited",
+        RefreshErrorKind::Network => "network_error",
+        RefreshErrorKind::Timeout => "timeout",
+        RefreshErrorKind::Schema => "invalid_provider_response",
+        RefreshErrorKind::Unsupported => "unsupported",
+        RefreshErrorKind::Storage => "storage_error",
+        RefreshErrorKind::Cancelled => "cancelled",
+        RefreshErrorKind::Skipped => "refresh_skipped",
+        RefreshErrorKind::Unknown => "provider_error",
+    };
+    PublicError {
+        code: code.into(),
+        message: error.message,
     }
 }
 
@@ -1343,5 +1502,99 @@ mod tests {
             Some(format!("account:{}", account.account_id).as_str())
         );
         assert!(detail.snapshot.is_some());
+    }
+
+    #[test]
+    fn settings_default_to_chinese_and_persist_across_reopen() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("settings.sqlite");
+        let defaults = AppSettings::default();
+        assert_eq!(defaults.language, "zh");
+        assert_eq!(defaults.theme, "system");
+        assert_eq!(defaults.refresh_interval_secs, 300);
+        assert_eq!(defaults.low_threshold, 15);
+        assert!(defaults.notifications_enabled);
+        assert!(!defaults.quiet_hours);
+        assert!(!defaults.tray_hint_seen);
+        {
+            let service = AccountService::open(&path, Arc::new(MockSecretStore::new())).unwrap();
+            assert_eq!(service.settings(), defaults);
+            let updated = AppSettings {
+                language: "en".into(),
+                theme: "light".into(),
+                refresh_interval_secs: 900,
+                low_threshold: 25,
+                notifications_enabled: false,
+                quiet_hours: true,
+                tray_hint_seen: true,
+            };
+            assert_eq!(service.update_settings(updated.clone()).unwrap(), updated);
+        }
+        let reopened = AccountService::open(&path, Arc::new(MockSecretStore::new())).unwrap();
+        assert_eq!(reopened.settings().language, "en");
+        assert_eq!(reopened.settings().theme, "light");
+        assert_eq!(reopened.settings().refresh_interval_secs, 900);
+        assert_eq!(reopened.settings().low_threshold, 25);
+        assert!(!reopened.settings().notifications_enabled);
+        assert!(reopened.settings().quiet_hours);
+        assert!(reopened.settings().tray_hint_seen);
+    }
+
+    #[test]
+    fn invalid_settings_are_rejected_without_overwriting_saved_values() {
+        let service = AccountService::open_in_memory(Arc::new(MockSecretStore::new())).unwrap();
+        for invalid in [
+            AppSettings {
+                language: "fr".into(),
+                ..AppSettings::default()
+            },
+            AppSettings {
+                theme: "sepia".into(),
+                ..AppSettings::default()
+            },
+            AppSettings {
+                refresh_interval_secs: 7,
+                ..AppSettings::default()
+            },
+            AppSettings {
+                low_threshold: 0,
+                ..AppSettings::default()
+            },
+            AppSettings {
+                low_threshold: 101,
+                ..AppSettings::default()
+            },
+        ] {
+            assert_eq!(
+                service.update_settings(invalid).unwrap_err().code,
+                "invalid_settings"
+            );
+        }
+        assert_eq!(service.settings(), AppSettings::default());
+    }
+
+    #[test]
+    fn refresh_account_only_touches_the_target_account_and_rejects_unknown_ids() {
+        let secrets = Arc::new(MockSecretStore::new());
+        let provider = Arc::new(FakeProvider::new(vec![
+            Ok(snapshot("10")),
+            Ok(snapshot("20")),
+            Ok(snapshot("11")),
+        ]));
+        let service = test_service(secrets, provider);
+        let first = service
+            .connect_openrouter("First".into(), "synthetic-key-1".into())
+            .unwrap();
+        let second = service
+            .connect_openrouter("Second".into(), "synthetic-key-2".into())
+            .unwrap();
+
+        let overview = service.refresh_account(&first.account_id).unwrap();
+        assert_eq!(remaining(&overview, &first.account_id), "11");
+        assert_eq!(remaining(&overview, &second.account_id), "20");
+        assert_eq!(
+            service.refresh_account("account-missing").unwrap_err().code,
+            "account_not_found"
+        );
     }
 }

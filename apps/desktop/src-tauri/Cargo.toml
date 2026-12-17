@@ -10,9 +10,11 @@ build = "build.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+chrono.workspace = true
 prism-core = { path = "../../../crates/prism-core" }
 prism-providers = { path = "../../../crates/prism-providers" }
 prism-app = { path = "../../../crates/prism-app" }
 prism-security = { path = "../../../crates/prism-security" }
 tauri = { version = "2.12.7", features = ["tray-icon"] }
 tauri-plugin-single-instance = "2.5.5"
+tauri-plugin-notification = "2"

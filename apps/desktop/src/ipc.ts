@@ -4,6 +4,7 @@ import type {
   AccountDetail,
   AccountSummary,
   AddAccountInput,
+  AppSettings,
   Overview,
   ProviderSummary,
   RefreshStatus,
@@ -13,7 +14,12 @@ import type {
 export const ipc = {
   getOverview: () => invoke<Overview>("get_overview"),
   getRefreshStatus: () => invoke<RefreshStatus>("get_refresh_status"),
+  getSettings: () => invoke<AppSettings>("get_settings"),
+  updateSettings: (settings: AppSettings) =>
+    invoke<AppSettings>("update_settings", { settings }),
   refresh: () => invoke<void>("refresh"),
+  refreshAccount: (accountId: string) =>
+    invoke<void>("refresh_account", { accountId }),
   listProviders: () => invoke<ProviderSummary[]>("list_providers"),
   listAccounts: () => invoke<AccountSummary[]>("list_accounts"),
   getAccount: (accountId: string) =>
@@ -31,6 +37,8 @@ export const ipc = {
   loadDemo: () => invoke<Overview>("load_demo"),
   removeDemo: () => invoke<Overview>("remove_demo"),
   showDashboard: () => invoke<void>("show_dashboard"),
+  openMainView: (view: "overview" | "settings" | "connect") =>
+    invoke<void>("open_main_view", { view }),
   hidePanel: () => invoke<void>("hide_panel"),
   setPanelPinned: (pinned: boolean) =>
     invoke<void>("set_panel_pinned", { pinned }),
@@ -39,4 +47,8 @@ export const ipc = {
     listen("refresh://state", handler),
   onAccountsChanged: (handler: () => void) =>
     listen("accounts://changed", handler),
+  onSettingsChanged: (handler: (event: { payload: AppSettings }) => void) =>
+    listen("settings://changed", handler),
+  onNavigate: (handler: (event: { payload: string }) => void) =>
+    listen("navigate://view", handler),
 };

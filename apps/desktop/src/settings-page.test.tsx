@@ -40,6 +40,7 @@ vi.mock("./ipc", () => ({
     updateAccount: vi.fn(),
     removeAccount: vi.fn(),
     loadDemo: vi.fn(),
+    updateSettings: vi.fn(),
     removeDemo: vi.fn(),
     refresh: vi.fn(),
     hidePanel: vi.fn(),
@@ -129,7 +130,7 @@ function legendCount(section: HTMLElement, label: string): string {
   return row.querySelector("b")?.textContent ?? "";
 }
 
-test("all six settings categories are reachable with the window-memory note", async () => {
+test("all six settings categories are reachable with the persisted-settings note", async () => {
   mount([accountWithRemaining(50)]);
   await screen.findByText("Atlas", { selector: ".row-id strong" });
   openSettings();
@@ -164,14 +165,13 @@ test("general keeps language, adds the interval group and a Planned autostart ro
     screen.getByRole("radiogroup", { name: "Language" }),
   ).toBeInTheDocument();
 
-  // refresh interval: four options, window memory, not wired to the scheduler
+  // refresh interval: four options, persisted by the backend
   const group = screen.getByRole("group", { name: "Refresh interval" });
   for (const label of ["1 min", "5 min", "15 min", "Manual"]) {
     expect(
       within(group).getByRole("button", { name: label }),
     ).toBeInTheDocument();
   }
-  expect(screen.getByText(copy.intervalNotWired.en)).toBeInTheDocument();
   fireEvent.click(within(group).getByRole("button", { name: "5 min" }));
   expect(within(group).getByRole("button", { name: "5 min" })).toHaveAttribute(
     "aria-pressed",
@@ -199,7 +199,6 @@ test("the threshold slider retunes low states across status card, hero and tray"
   const slider = screen.getByRole("slider", { name: "Alert threshold" });
   expect(slider).toHaveAttribute("min", "5");
   expect(slider).toHaveAttribute("max", "40");
-  expect(screen.getByText(copy.thresholdMemory.en)).toBeInTheDocument();
 
   // 25% threshold: the same 20% account is now low
   fireEvent.change(slider, { target: { value: "25" } });
@@ -317,7 +316,8 @@ test("privacy and about show real information only, and zh renders every label",
   expect(screen.getByText(copy.settingsNote.zh)).toBeInTheDocument();
   fireEvent.click(sectionButton("通知"));
   expect(screen.getByRole("slider", { name: "预警阈值" })).toBeInTheDocument();
-  expect(screen.getByText(copy.thresholdMemory.zh)).toBeInTheDocument();
+  expect(screen.getByText(copy.notificationsEnabled.zh)).toBeInTheDocument();
+  expect(screen.getByText(copy.quietHoursLabel.zh)).toBeInTheDocument();
 });
 
 test("settings controls are keyboard reachable", async () => {
@@ -379,4 +379,27 @@ test("the notification bell follows the threshold slider (lowAlerts gate)", asyn
   expect(
     screen.queryByText("Balance insufficient for API calls"),
   ).not.toBeInTheDocument();
+});
+
+test("notification switches persist through the settings IPC", async () => {
+  mount([accountWithRemaining(50)]);
+  await screen.findByText("Atlas", { selector: ".row-id strong" });
+  openSettings();
+  fireEvent.click(sectionButton("Notifications"));
+
+  const alertSwitch = screen.getByRole("switch", { name: "Low quota alerts" });
+  expect(alertSwitch).toHaveAttribute("aria-checked", "true");
+  fireEvent.click(alertSwitch);
+  expect(alertSwitch).toHaveAttribute("aria-checked", "false");
+  expect(ipc.updateSettings).toHaveBeenCalledWith(
+    expect.objectContaining({ notificationsEnabled: false }),
+  );
+
+  const quietSwitch = screen.getByRole("switch", { name: "Quiet hours" });
+  expect(quietSwitch).toHaveAttribute("aria-checked", "false");
+  fireEvent.click(quietSwitch);
+  expect(quietSwitch).toHaveAttribute("aria-checked", "true");
+  expect(ipc.updateSettings).toHaveBeenCalledWith(
+    expect.objectContaining({ quietHours: true }),
+  );
 });

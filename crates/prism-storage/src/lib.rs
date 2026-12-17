@@ -3,7 +3,7 @@ use prism_core::{AccountSnapshot, QuotaSnapshot, SourceKind};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::path::Path;
 
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 3;
 
 #[derive(Clone, Debug)]
 pub struct StoredAccount {
@@ -279,6 +279,31 @@ impl SqliteStore {
         Ok(updated)
     }
 
+    pub fn load_setting(&self, key: &str) -> Result<Option<String>, StorageError> {
+        Ok(self
+            .connection
+            .query_row(
+                "SELECT value FROM settings WHERE key = ?1",
+                params![key],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    pub fn save_setting(&self, key: &str, value: &str) -> Result<(), StorageError> {
+        self.connection.execute(
+            r#"
+            INSERT INTO settings (key, value, updated_at)
+            VALUES (?1, ?2, ?3)
+            ON CONFLICT(key) DO UPDATE SET
+                value = excluded.value,
+                updated_at = excluded.updated_at
+            "#,
+            params![key, value, Utc::now().to_rfc3339()],
+        )?;
+        Ok(())
+    }
+
     pub fn schema_version(&self) -> Result<i64, StorageError> {
         Ok(self
             .connection
@@ -357,6 +382,13 @@ fn apply_migrations(connection: &mut Connection) -> Result<(), StorageError> {
     }
 
     let transaction = connection.transaction()?;
+    let settings_table = r#"
+        CREATE TABLE IF NOT EXISTS settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+    "#;
     if version == 0 {
         transaction.execute_batch(
             r#"
@@ -383,6 +415,7 @@ fn apply_migrations(connection: &mut Connection) -> Result<(), StorageError> {
                 ON quota_snapshots(observed_at DESC);
             "#,
         )?;
+        transaction.execute_batch(settings_table)?;
     } else if version == 1 {
         transaction.execute_batch(
             r#"
@@ -394,6 +427,9 @@ fn apply_migrations(connection: &mut Connection) -> Result<(), StorageError> {
                 ON quota_snapshots(observed_at DESC);
             "#,
         )?;
+        transaction.execute_batch(settings_table)?;
+    } else if version == 2 {
+        transaction.execute_batch(settings_table)?;
     } else {
         return Err(StorageError::UnsupportedSchema(version));
     }
@@ -560,5 +596,62 @@ mod tests {
         assert_eq!(account.provider_id, "demo");
         assert_eq!(account.alias, "Personal");
         assert!(account.enabled);
+        assert_eq!(store.load_setting("app_settings").unwrap(), None);
+        store.save_setting("app_settings", "{}").unwrap();
+        assert_eq!(
+            store.load_setting("app_settings").unwrap().as_deref(),
+            Some("{}")
+        );
+    }
+
+    #[test]
+    fn migrates_v2_database_to_settings_schema_without_losing_accounts() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("v2.sqlite");
+        {
+            let connection = Connection::open(&path).unwrap();
+            let snapshot = serde_json::to_string(&demo_account().snapshot).unwrap();
+            connection
+                .execute_batch(&format!(
+                    r#"
+                    CREATE TABLE accounts (
+                        account_id TEXT PRIMARY KEY,
+                        provider_id TEXT NOT NULL,
+                        provider_name TEXT NOT NULL,
+                        alias TEXT NOT NULL,
+                        credential_ref TEXT,
+                        enabled INTEGER NOT NULL DEFAULT 1,
+                        created_at TEXT NOT NULL
+                    );
+                    CREATE TABLE quota_snapshots (
+                        account_id TEXT PRIMARY KEY,
+                        observed_at TEXT NOT NULL,
+                        source TEXT NOT NULL,
+                        schema_version INTEGER NOT NULL,
+                        normalized_json TEXT NOT NULL,
+                        FOREIGN KEY(account_id) REFERENCES accounts(account_id) ON DELETE CASCADE
+                    );
+                    INSERT INTO accounts (account_id, provider_id, provider_name, alias, credential_ref, enabled, created_at)
+                        VALUES ('demo-1', 'demo', 'Demo', 'Personal', NULL, 1, '2026-01-01T00:00:00Z');
+                    INSERT INTO quota_snapshots (account_id, observed_at, source, schema_version, normalized_json)
+                        VALUES ('demo-1', '2026-01-01T00:00:00Z', 'demo', 2, '{snapshot}');
+                    PRAGMA user_version = 2;
+                    "#,
+                ))
+                .unwrap();
+        }
+
+        let store = SqliteStore::open(&path).unwrap();
+        assert_eq!(store.schema_version().unwrap(), SCHEMA_VERSION);
+        let account = store.get_account("demo-1").unwrap().unwrap();
+        assert_eq!(account.alias, "Personal");
+        assert_eq!(store.load_setting("missing").unwrap(), None);
+        store
+            .save_setting("app_settings", r#"{"language":"zh"}"#)
+            .unwrap();
+        assert_eq!(
+            store.load_setting("app_settings").unwrap().as_deref(),
+            Some(r#"{"language":"zh"}"#)
+        );
     }
 }

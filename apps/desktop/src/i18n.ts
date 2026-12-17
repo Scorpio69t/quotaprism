@@ -85,8 +85,8 @@ export const copy = {
       id: "general",
       label: { zh: "常规", en: "General" },
       desc: {
-        zh: "语言、刷新节奏与启动行为。变更会立刻应用到本次会话。",
-        en: "Language, refresh cadence, and launch behavior. Changes apply immediately in this session.",
+        zh: "语言、刷新节奏与启动行为。设置会自动保存，并在主窗口与托盘之间同步。",
+        en: "Language, refresh cadence, and launch behavior. Settings are saved automatically and synced across the main window and tray.",
       },
       implemented: true,
     },
@@ -342,22 +342,18 @@ export const copy = {
     en: "Copy redacted diagnostics",
   },
 
-  // ---- R4 settings (window-memory preferences) ----
+  // ---- settings (persisted in SQLite, synced across windows) ----
   settingsNote: {
-    zh: "所有设置仅当前窗口内存：不持久化、不跨窗口同步。",
-    en: "All settings live in this window's memory: never persisted, not synced across windows.",
+    zh: "设置会自动保存到本机数据库，并在主窗口与托盘面板之间同步。",
+    en: "Settings are saved automatically to the local database and synced between the main window and tray panel.",
   },
   refreshIntervalLabel: { zh: "刷新周期", en: "Refresh interval" },
   interval1Min: { zh: "1 分", en: "1 min" },
   interval5Min: { zh: "5 分", en: "5 min" },
   interval15Min: { zh: "15 分", en: "15 min" },
   intervalHint: {
-    zh: "仅刷新已启用的账户；手动刷新始终可用。",
-    en: "Refreshes enabled accounts only; manual refresh is always available.",
-  },
-  intervalNotWired: {
-    zh: "仅窗口内存 · 未接入调度（QP-013）",
-    en: "Window memory only · scheduler not wired (QP-013)",
+    zh: "按周期自动刷新已启用的账户；手动刷新始终可用。",
+    en: "Automatically refreshes enabled accounts on this cadence; manual refresh is always available.",
   },
   launchAtStartup: { zh: "开机启动", en: "Launch at login" },
   launchHint: {
@@ -369,10 +365,22 @@ export const copy = {
     zh: "默认 15%；调整后总览的偏低状态与最高已用卡片立即更新。",
     en: "Defaults to 15%; adjusting immediately updates low states and the hero focus.",
   },
-  thresholdMemory: {
-    zh: "仅窗口内存 · 不持久化",
-    en: "Window memory only · not persisted",
+  notificationsEnabled: { zh: "低额度提醒", en: "Low quota alerts" },
+  notificationsEnabledDesc: {
+    zh: "自动刷新成功后，对剩余低于阈值的账户发送系统通知；Demo 数据与过期快照不触发提醒。",
+    en: "Sends a system notification when a refresh succeeds and an account drops below the threshold; demo data and stale snapshots never alert.",
   },
+  quietHoursLabel: { zh: "静默时段", en: "Quiet hours" },
+  quietHoursDesc: {
+    zh: "23:00–08:00 不发送系统通知。",
+    en: "Suppresses system notifications between 23:00 and 08:00.",
+  },
+  trayHintTitle: { zh: "找不到托盘图标？", en: "Can't find the tray icon?" },
+  trayHintBody: {
+    zh: "QuotaPrism 关闭主窗口后仍在后台监控。Windows 11 默认把新托盘图标收在任务栏右下角的 ^ 溢出区：点击 ^ 找到 QuotaPrism 图标，把它拖到任务栏即可常驻；左键点击图标打开快捷面板。",
+    en: "QuotaPrism keeps monitoring after the main window closes. Windows 11 hides new tray icons in the ^ overflow area near the clock: click ^, find QuotaPrism, and drag it onto the taskbar. Left-click the icon to open the quick panel.",
+  },
+  trayHintDismiss: { zh: "知道了", en: "Got it" },
   localDatabase: { zh: "本机数据库", en: "Local database" },
   localDatabaseDesc: {
     zh: "SQLite 单库，仅保存规范化快照与账户元数据；不保存原始 HTTP 响应。",
@@ -536,6 +544,11 @@ export type SettingsSectionId = (typeof copy.settingsSections)[number]["id"];
 
 export function isZh(language: Language): boolean {
   return language === "zh";
+}
+
+/** Narrow persisted settings strings back to the UI Language union. */
+export function asLanguage(value: string): Language {
+  return value === "en" ? "en" : "zh";
 }
 
 /** Hero footnote counts (views.js:285). */
@@ -750,8 +763,8 @@ export const shellContexts: Record<string, Pair> = {
   connect: { zh: "只读查询 · 不调用模型", en: "Read-only · no model calls" },
   tray: { zh: "本地 · 只读监控", en: "Local · read-only" },
   settings: {
-    zh: "偏好仅在本次会话生效",
-    en: "Preferences live in this session",
+    zh: "偏好自动保存 · 主窗口与托盘同步",
+    en: "Saved automatically · synced with the tray",
   },
 };
 

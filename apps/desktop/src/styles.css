@@ -5034,3 +5034,13 @@ p {
   font-size: 11px;
   color: var(--text-2);
 }
+
+.tray-hint {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text-2);
+}
+
+.tray-hint > svg {
+  color: var(--brand);
+}

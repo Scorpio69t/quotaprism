@@ -354,6 +354,17 @@ M1 门槛：Mock provider 与本地 fixture 能完成全部主要流程；失败
 - 2026-12-01：用户在 Windows 发布程序中授权连接，截图显示官方余额类别与可用状态；随后重新启动程序并手动触发只读刷新，确认已保存账户重新加载且官方来源快照时间更新。验证脚本只查询账户数量与快照时间，验证记录不包含 Key、账户名称、金额或原始响应。
 - 独立的忽略式 CLI smoke 未运行；为保留用户账户未进行真实删除，macOS、自动调度及跨存储失败恢复仍待验证或实现。适配器保持 Experimental，详细边界见 [ADR-0020](adr/0020-m2-deepseek-read-only.md)。
 
+
+### 产品化修正（2026-12-17）：设置持久化、自动刷新调度、通知与托盘入口
+
+用户实测反馈“根本无法使用、没有托盘、默认中文”，本轮补齐运行时主干（不回退 v3 Electron Blue 视觉）：
+
+- **设置持久化与跨窗口同步**：SQLite schema v3 新增 `settings` 表（`load_setting/save_setting`，v1/v2 事务迁移）；`AppSettings` DTO 默认 `language=zh`、`theme=system`、`refreshIntervalSecs=300`、`lowThreshold=15`、`notificationsEnabled=true`、`quietHours=false`、`trayHintSeen=false`，经 `AccountService::settings/update_settings` 校验并持久化。新增 IPC `get_settings` / `update_settings` 与 `settings://changed` 广播，主窗口与托盘面板共用并即时同步；设置页移除“仅窗口内存/未接入调度”标注，通知分类新增低额度提醒与静默时段开关，阈值与刷新周期真实持久化并生效。
+- **自动刷新接入调度器**：`prism-scheduler` 接入 `AccountService`（逐账户 singleflight、429/网络/超时退避、Retry-After、失败保留旧快照），新增 `refresh_account` / `refresh_account_with_status` 与 IPC `refresh_account`；Tauri 启动独立调度线程：启动即刷新一次，之后按持久化刷新周期（1/5/15 分钟，或手动仅保留启动刷新）执行，并广播 `refresh://state`、`quota://updated`，同步托盘提示。详情页“立即刷新”改为只刷新当前账户。
+- **低额度通知**：引入 `tauri-plugin-notification`；刷新成功后按阈值筛选非 Demo 账户，使用 `should_notify(account, window, cycle, threshold)` 去重后发送系统通知；支持通知总开关与 23:00–08:00 静默时段；过期快照/Demo 数据不通知。测试机 Windows `ToastEnabled=0`，系统通知的桌面展示未观测；通知分支由 Rust/前端测试与初始化路径覆盖。
+- **托盘修复与可发现性**：实机确认托盘图标与面板存在且可打开。Windows 11 默认把新托盘图标收进任务栏 `^` 溢出区，造成“没有托盘”的观感。新增主窗口首次提示横幅（`trayHintSeen` 持久化，可关闭；关闭主窗口且未看过提示时补发一次系统提示）；托盘面板的“设置 / 连接账户 / 打开仪表盘”改走新 IPC `open_main_view(view)`，显示主窗口并广播 `navigate://view` 切换到对应页面（此前三者都只显示总览）；托盘菜单文案随语言本地化，tooltip 显示账户数与低额度预警数；托盘 ID 固定为 `quotaprism`。
+- **验证**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace` 通过（prism-app 21、prism-storage 7、desktop 5 等）；`pnpm format:check`、`pnpm lint`、`pnpm typecheck`、`pnpm test`（201 项 UI + 3 项脚本）、`pnpm build`、`pnpm tauri build --no-bundle` 通过。Windows 实机（release 可执行文件）验证：首次启动中文界面与托盘提示横幅；通知页静默时段开关写入 SQLite `settings` 表（`user_version=3`），重启后保持开启；提示横幅关闭写入 `trayHintSeen`；托盘面板为中文，面板设置按钮能把主窗口切到“设置”页；`tray_icon_app` 隐藏窗口存在。未验证：macOS；真实账户完整周期自动刷新观测；系统通知桌面展示（本机 ToastEnabled=0）；Windows 11 托盘图标需用户从 `^` 拖到任务栏才能常驻可见。
+
 ## M3：v0.2 历史与订阅
 QP-030 历史保留策略和聚合（不跨单位、不重复共享池）；QP-031 历史视图和周期利用率；QP-032 续费与手动价格；QP-033 预测（最少样本、异常重置处理、不确定性）；QP-034 脱敏导出；QP-035 只读 CLI（权限明确，不输出 secret）。每项先写数据契约与测试。v0.2 不依赖网关。
 

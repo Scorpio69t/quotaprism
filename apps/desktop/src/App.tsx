@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDownRight, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowDownRight, Monitor, ShieldCheck, Sparkles } from "lucide-react";
 import type {
   AccountSnapshot,
   AccountSummary,
+  AppSettings,
   Overview,
   ProviderSummary,
   RefreshStatus,
@@ -10,6 +11,7 @@ import type {
 import { ConnectProvider } from "./ConnectProvider";
 import { ipc } from "./ipc";
 import {
+  asLanguage,
   copy,
   localeFor,
   locateFailed,
@@ -48,6 +50,23 @@ const panel = new URLSearchParams(window.location.search).has("panel");
 
 type AccountSort = "default" | "lowest";
 type ThemePreference = "system" | "light" | "dark";
+
+/**
+ * New installs default to Chinese (persisted backend default). Older test
+ * doubles may omit the settings IPC entirely; those keep the legacy English
+ * first paint until a settings payload arrives.
+ */
+function initialSettings(): AppSettings {
+  return {
+    language: typeof ipc.getSettings === "function" ? "zh" : "en",
+    theme: "system",
+    refreshIntervalSecs: 300,
+    lowThreshold: LOW_THRESHOLD,
+    notificationsEnabled: true,
+    quietHours: false,
+    trayHintSeen: false,
+  };
+}
 
 function message(error: unknown): string {
   if (
@@ -210,6 +229,8 @@ type OverviewBodyProps = {
   onOpenSettings: () => void;
   onOpenDetail: (accountId: string) => void;
   onToast: (message: string) => void;
+  trayHintSeen: boolean;
+  onDismissTrayHint: () => void;
 };
 
 function OverviewBody({
@@ -245,9 +266,27 @@ function OverviewBody({
   onOpenSettings,
   onOpenDetail,
   onToast,
+  trayHintSeen,
+  onDismissTrayHint,
 }: OverviewBodyProps) {
   const mainContent = (
     <>
+      {!trayHintSeen && (
+        <div className="demo-notice tray-hint" data-enter role="note">
+          <Monitor size={16} aria-hidden="true" />
+          <span>
+            <strong>{pick(copy.trayHintTitle, language)}</strong>{" "}
+            {pick(copy.trayHintBody, language)}
+          </span>
+          <button
+            type="button"
+            className="demo-remove"
+            onClick={onDismissTrayHint}
+          >
+            {pick(copy.trayHintDismiss, language)}
+          </button>
+        </div>
+      )}
       {hasDemo && (
         <div className="demo-notice" data-enter>
           <Sparkles size={16} />
@@ -415,9 +454,18 @@ export function App() {
   const [view, setView] = useState<ShellView | "account/detail">("overview");
   const [detailAccountId, setDetailAccountId] = useState<string | null>(null);
   const [settingsSection, setSettingsSection] = useState("general");
-  // window-memory preferences (R4): never persisted, never synced
-  const [lowThreshold, setLowThreshold] = useState<number>(LOW_THRESHOLD);
-  const [refreshInterval, setRefreshInterval] = useState<number>(0);
+  // persisted settings (SQLite) — synced between the main and tray windows
+  const [settings, setSettings] = useState<AppSettings>(initialSettings);
+  const settingsRef = useRef(settings);
+  const language: Language = asLanguage(settings.language);
+  const theme: ThemePreference =
+    settings.theme === "light"
+      ? "light"
+      : settings.theme === "dark"
+        ? "dark"
+        : "system";
+  const lowThreshold = settings.lowThreshold;
+  const refreshInterval = settings.refreshIntervalSecs;
   const [query, setQuery] = useState("");
   const [providerIdByAccount, setProviderIdByAccount] = useState<
     Map<string, string>
@@ -435,8 +483,6 @@ export function App() {
   const themeInit = useRef(true);
   const [quotaView, setQuotaView] = useState<QuotaView>("remaining");
   const [accountSort, setAccountSort] = useState<AccountSort>("default");
-  const [language, setLanguage] = useState<Language>("en");
-  const [theme, setTheme] = useState<ThemePreference>("system");
   const [refreshStatus, setRefreshStatus] = useState<RefreshStatus | null>(
     null,
   );
@@ -492,6 +538,94 @@ export function App() {
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  const applySettings = useCallback((next: AppSettings) => {
+    settingsRef.current = next;
+    setSettings(next);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    let dispose: (() => void) | undefined;
+    const loadSettings =
+      typeof ipc.getSettings === "function"
+        ? safeInvoke<AppSettings | null>(() => ipc.getSettings(), null).then(
+            (loaded) => {
+              if (active && loaded) applySettings(loaded);
+            },
+          )
+        : Promise.resolve();
+    void loadSettings;
+    const listen = ipc.onSettingsChanged;
+    if (typeof listen === "function") {
+      Promise.resolve(listen((event) => applySettings(event.payload)))
+        .then((off) => {
+          if (active) dispose = off;
+          else off();
+        })
+        .catch(() => {});
+    }
+    return () => {
+      active = false;
+      dispose?.();
+    };
+  }, [applySettings]);
+
+  const persistTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const persistSettings = useCallback(
+    (next: AppSettings) => {
+      const update = ipc.updateSettings;
+      if (typeof update !== "function") return;
+      void Promise.resolve(update(next))
+        .then((saved) => {
+          if (saved) applySettings(saved);
+        })
+        .catch((reason: unknown) => setError(message(reason)));
+    },
+    [applySettings],
+  );
+  const saveSettings = useCallback(
+    (patch: Partial<AppSettings>) => {
+      const next = { ...settingsRef.current, ...patch };
+      settingsRef.current = next;
+      setSettings(next);
+      if (persistTimer.current) clearTimeout(persistTimer.current);
+      if (Object.keys(patch).length === 1 && "lowThreshold" in patch) {
+        persistTimer.current = setTimeout(() => {
+          persistTimer.current = null;
+          persistSettings(settingsRef.current);
+        }, 200);
+      } else {
+        persistSettings(next);
+      }
+    },
+    [persistSettings],
+  );
+
+  useEffect(() => {
+    if (panel) return;
+    let active = true;
+    let dispose: (() => void) | undefined;
+    const listen = ipc.onNavigate;
+    if (typeof listen !== "function") return;
+    Promise.resolve(
+      listen((event) => {
+        if (!active) return;
+        if (event.payload === "settings") setView("settings");
+        else if (event.payload === "connect") setView("connect");
+        else setView("overview");
+      }),
+    )
+      .then((off) => {
+        if (active) dispose = off;
+        else off();
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      dispose?.();
+    };
   }, []);
 
   useEffect(() => {
@@ -722,7 +856,24 @@ export function App() {
     const media = window.matchMedia?.("(prefers-color-scheme: light)");
     const resolved =
       theme === "system" ? (media?.matches ? "light" : "dark") : theme;
-    setTheme(resolved === "dark" ? "light" : "dark");
+    saveSettings({ theme: resolved === "dark" ? "light" : "dark" });
+  };
+
+  const openMainView = (target: "overview" | "settings" | "connect") =>
+    void action(async () => {
+      if (typeof ipc.openMainView === "function") {
+        await ipc.openMainView(target);
+      } else {
+        await ipc.showDashboard();
+      }
+    });
+
+  const refreshDetail = () => {
+    if (!detailAccountId) return Promise.resolve();
+    if (typeof ipc.refreshAccount === "function") {
+      return ipc.refreshAccount(detailAccountId);
+    }
+    return ipc.refresh();
   };
 
   const overviewBody = (
@@ -759,6 +910,8 @@ export function App() {
       onOpenSettings={() => setView("settings")}
       onOpenDetail={openDetail}
       onToast={pushToast}
+      trayHintSeen={settings.trayHintSeen}
+      onDismissTrayHint={() => saveSettings({ trayHintSeen: true })}
     />
   );
 
@@ -790,9 +943,9 @@ export function App() {
                 setPinned(!pinned);
               })
             }
-            onOpenSettings={() => void action(ipc.showDashboard)}
-            onOpenDashboard={() => void action(ipc.showDashboard)}
-            onAddAccount={() => void action(ipc.showDashboard)}
+            onOpenSettings={() => openMainView("settings")}
+            onOpenDashboard={() => openMainView("overview")}
+            onAddAccount={() => openMainView("connect")}
           />
         </div>
         <Toast items={toasts} onDismiss={dismissToast} />
@@ -852,7 +1005,7 @@ export function App() {
                       language={language}
                       view={quotaView}
                       refreshStatus={refreshStatus}
-                      onRefresh={() => void action(ipc.refresh)}
+                      onRefresh={() => void action(refreshDetail)}
                       onBack={closeDetail}
                       onChanged={() => load()}
                     />
@@ -908,14 +1061,28 @@ export function App() {
                   <SettingsPage
                     language={language}
                     theme={theme}
-                    onThemeChange={setTheme}
-                    onLanguageChange={setLanguage}
+                    onThemeChange={(next) => saveSettings({ theme: next })}
+                    onLanguageChange={(next) =>
+                      saveSettings({ language: next })
+                    }
                     settingsSection={settingsSection}
                     onSettingsSectionChange={setSettingsSection}
                     lowThreshold={lowThreshold}
-                    onLowThresholdChange={setLowThreshold}
+                    onLowThresholdChange={(value) =>
+                      saveSettings({ lowThreshold: value })
+                    }
                     refreshInterval={refreshInterval}
-                    onRefreshIntervalChange={setRefreshInterval}
+                    onRefreshIntervalChange={(value) =>
+                      saveSettings({ refreshIntervalSecs: value })
+                    }
+                    notificationsEnabled={settings.notificationsEnabled}
+                    onNotificationsEnabledChange={(enabled) =>
+                      saveSettings({ notificationsEnabled: enabled })
+                    }
+                    quietHours={settings.quietHours}
+                    onQuietHoursChange={(enabled) =>
+                      saveSettings({ quietHours: enabled })
+                    }
                     accounts={overview?.accounts ?? []}
                     evidenceFor={evidenceFor}
                     markClassFor={markClassFor}

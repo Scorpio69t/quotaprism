@@ -31,12 +31,16 @@ type SettingsPageProps = {
   onLanguageChange: (language: Language) => void;
   settingsSection: string;
   onSettingsSectionChange: (id: string) => void;
-  /** Window-memory low threshold in percent (R4). */
+  /** Persisted low threshold in percent. */
   lowThreshold: number;
   onLowThresholdChange: (value: number) => void;
-  /** Window-memory refresh interval in seconds, 0 = manual (R4). */
+  /** Persisted refresh interval in seconds, 0 = manual. */
   refreshInterval: number;
   onRefreshIntervalChange: (value: number) => void;
+  notificationsEnabled: boolean;
+  onNotificationsEnabledChange: (enabled: boolean) => void;
+  quietHours: boolean;
+  onQuietHoursChange: (enabled: boolean) => void;
   accounts: AccountSnapshot[];
   evidenceFor: (account: AccountSnapshot) => EvidenceStatus | undefined;
   markClassFor: (account: AccountSnapshot) => string;
@@ -50,8 +54,8 @@ type SettingsPageProps = {
 /**
  * Settings page (prototype renderSettings, views.js:899-1063): six sections —
  * General / Appearance / Accounts / Notifications / Data & privacy / About.
- * Every preference lives in window memory only and the page says so (no
- * persistence, no cross-window sync). Unimplemented capabilities show a
+ * Preferences are persisted by the backend (SQLite) and synced across the
+ * main window and tray panel. Unimplemented capabilities still show a
  * Planned badge instead of a control that pretends to work.
  */
 export function SettingsPage({
@@ -65,6 +69,10 @@ export function SettingsPage({
   onLowThresholdChange,
   refreshInterval,
   onRefreshIntervalChange,
+  notificationsEnabled,
+  onNotificationsEnabledChange,
+  quietHours,
+  onQuietHoursChange,
   accounts,
   evidenceFor,
   markClassFor,
@@ -126,8 +134,6 @@ export function SettingsPage({
         </div>
       </nav>
       <div className="settings-content">
-        {/* the one visible constraint annotation (window memory, never
-            persisted or synced) */}
         <p className="settings-note">{pick(copy.settingsNote, language)}</p>
         <section className="settings-panel">
           <div className="settings-panel-head">
@@ -189,10 +195,6 @@ export function SettingsPage({
                       </button>
                     ))}
                   </div>
-                  {/* honest annotation: the scheduler (QP-013) is not wired */}
-                  <span className="chip amber">
-                    {pick(copy.intervalNotWired, language)}
-                  </span>
                 </div>
               </div>
               <div className="setting-row">
@@ -356,30 +358,63 @@ export function SettingsPage({
           )}
 
           {currentSection.id === "notifications" && (
-            <div className="setting-row">
-              <div className="sr-text">
-                <strong>{pick(copy.alertThreshold, language)}</strong>
-                <span>{pick(copy.thresholdHint, language)}</span>
+            <>
+              <div className="setting-row">
+                <div className="sr-text">
+                  <strong>{pick(copy.notificationsEnabled, language)}</strong>
+                  <span>{pick(copy.notificationsEnabledDesc, language)}</span>
+                </div>
+                <div className="sr-control">
+                  <button
+                    type="button"
+                    className="switch"
+                    role="switch"
+                    aria-checked={notificationsEnabled}
+                    aria-label={pick(copy.notificationsEnabled, language)}
+                    onClick={() =>
+                      onNotificationsEnabledChange(!notificationsEnabled)
+                    }
+                  />
+                </div>
               </div>
-              <div className="sr-control">
-                <input
-                  type="range"
-                  className="slider"
-                  min={5}
-                  max={40}
-                  step={1}
-                  value={lowThreshold}
-                  aria-label={pick(copy.alertThreshold, language)}
-                  onChange={(event) =>
-                    onLowThresholdChange(Number(event.target.value))
-                  }
-                />
-                <span className="threshold-val num">{lowThreshold}%</span>
-                <span className="chip amber">
-                  {pick(copy.thresholdMemory, language)}
-                </span>
+              <div className="setting-row">
+                <div className="sr-text">
+                  <strong>{pick(copy.alertThreshold, language)}</strong>
+                  <span>{pick(copy.thresholdHint, language)}</span>
+                </div>
+                <div className="sr-control">
+                  <input
+                    type="range"
+                    className="slider"
+                    min={5}
+                    max={40}
+                    step={1}
+                    value={lowThreshold}
+                    aria-label={pick(copy.alertThreshold, language)}
+                    onChange={(event) =>
+                      onLowThresholdChange(Number(event.target.value))
+                    }
+                  />
+                  <span className="threshold-val num">{lowThreshold}%</span>
+                </div>
               </div>
-            </div>
+              <div className="setting-row">
+                <div className="sr-text">
+                  <strong>{pick(copy.quietHoursLabel, language)}</strong>
+                  <span>{pick(copy.quietHoursDesc, language)}</span>
+                </div>
+                <div className="sr-control">
+                  <button
+                    type="button"
+                    className="switch"
+                    role="switch"
+                    aria-checked={quietHours}
+                    aria-label={pick(copy.quietHoursLabel, language)}
+                    onClick={() => onQuietHoursChange(!quietHours)}
+                  />
+                </div>
+              </div>
+            </>
           )}
 
           {currentSection.id === "privacy" && (

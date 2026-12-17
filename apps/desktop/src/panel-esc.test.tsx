@@ -27,6 +27,7 @@ vi.mock("./ipc", () => ({
     refresh: vi.fn(),
     hidePanel: vi.fn().mockResolvedValue(undefined),
     showDashboard: vi.fn(),
+    openMainView: vi.fn().mockResolvedValue(undefined),
     setPanelPinned: vi.fn(),
   },
 }));
@@ -83,6 +84,18 @@ test("panel window (?panel=1) renders the shared tray panel and hides on Escape"
   expect(
     screen.getByRole("button", { name: "Open dashboard" }),
   ).toBeInTheDocument();
+
+  // the panel's settings / add-account buttons must open the right main view
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Settings" })[0] as HTMLElement,
+  );
+  expect(ipc.openMainView).toHaveBeenCalledWith("settings");
+  fireEvent.click(
+    screen.getAllByRole("button", { name: "Add account" })[0] as HTMLElement,
+  );
+  expect(ipc.openMainView).toHaveBeenCalledWith("connect");
+  fireEvent.click(screen.getByRole("button", { name: "Open dashboard" }));
+  expect(ipc.openMainView).toHaveBeenCalledWith("overview");
 
   fireEvent.keyDown(document, { key: "Escape" });
   expect(ipc.hidePanel).toHaveBeenCalled();
