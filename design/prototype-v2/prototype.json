@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "title": "QuotaPrism Monitor · macOS Native 高保真交互原型 v2",
+  "entry": "index.html",
+  "note": "Second full redesign (2026-12-15). Apple/macOS-native visual language, light-first with dark companion, GSAP 3.15.1 (vendored locally) motion. Design approval pending user review.",
+  "files": [
+    "css/app.css",
+    "js/data.js",
+    "js/animate.js",
+    "js/views.js",
+    "js/app.js",
+    "vendor/gsap.min.js"
+  ],
+  "pages": [
+    {
+      "id": "dashboard",
+      "terminal": "desktop",
+      "route": "index.html#/dashboard",
+      "viewport": { "width": 1440, "height": 900 },
+      "reference": null,
+      "approval": { "status": "pending_user_review", "note": "macOS Native 方向，浅色为主 + 深色配套" }
+    },
+    {
+      "id": "account-detail",
+      "terminal": "desktop",
+      "route": "index.html#/account/atlas",
+      "viewport": { "width": 1440, "height": 900 },
+      "reference": null,
+      "approval": { "status": "pending_user_review", "note": "等待用户审阅" }
+    },
+    {
+      "id": "connect",
+      "terminal": "desktop",
+      "route": "index.html#/connect/deepseek",
+      "viewport": { "width": 1440, "height": 900 },
+      "reference": null,
+      "approval": { "status": "pending_user_review", "note": "等待用户审阅" }
+    },
+    {
+      "id": "settings",
+      "terminal": "desktop",
+      "route": "index.html#/settings",
+      "viewport": { "width": 1440, "height": 900 },
+      "reference": null,
+      "approval": { "status": "pending_user_review", "note": "等待用户审阅" }
+    },
+    {
+      "id": "tray",
+      "terminal": "desktop",
+      "route": "index.html#/tray",
+      "viewport": { "width": 400, "height": 580 },
+      "reference": null,
+      "approval": { "status": "pending_user_review", "note": "等待用户审阅" }
+    },
+    {
+      "id": "states",
+      "terminal": "desktop",
+      "route": "index.html#/states",
+      "viewport": { "width": 1440, "height": 900 },
+      "reference": null,
+      "approval": { "status": "pending_user_review", "note": "等待用户审阅" }
+    }
+  ],
+  "transitions": [
+    { "id": "open-detail", "from": "dashboard", "to": "account-detail", "trigger": "点击账户卡片", "result": "进入账户详情页" },
+    { "id": "detail-back", "from": "account-detail", "to": "dashboard", "trigger": "工具栏返回按钮", "result": "返回仪表盘" },
+    { "id": "open-connect", "from": "dashboard", "to": "connect", "trigger": "连接账户按钮 / 侧栏 / 快捷操作", "result": "进入连接账户流程" },
+    { "id": "connect-success", "from": "connect", "to": "dashboard", "trigger": "填写别名与非空 Key 提交", "result": "验证成功 → 自动返回总览并新增账户 + Toast" },
+    { "id": "connect-error", "from": "connect", "to": "connect", "trigger": "Key 含 expired / fail 或空字段提交", "result": "内联错误横幅，保留已输入值" },
+    { "id": "open-settings", "from": "dashboard", "to": "settings", "trigger": "侧栏设置 / 快捷操作 / 托盘设置按钮", "result": "进入设置" },
+    { "id": "open-tray", "from": "dashboard", "to": "tray", "trigger": "侧栏托盘面板 / 快捷操作", "result": "进入托盘快捷面板视图" },
+    { "id": "tray-dashboard", "from": "tray", "to": "dashboard", "trigger": "打开仪表盘主按钮", "result": "返回仪表盘" },
+    { "id": "detail-remove", "from": "account-detail", "to": "dashboard", "trigger": "移除账户 → 确认弹窗 → 确认移除", "result": "账户移除 + 返回总览 + Toast" },
+    { "id": "detail-rename", "from": "account-detail", "to": "account-detail", "trigger": "重命名 → 弹窗输入 → 保存", "result": "别名更新" },
+    { "id": "open-states", "from": "any", "to": "states", "trigger": "原型导览条「状态」入口", "result": "进入状态与数据语义页" }
+  ]
+}

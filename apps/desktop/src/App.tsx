@@ -1,96 +1,72 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  ArrowDownRight,
-  ArrowUpRight,
-  ChevronDown,
-  CircleHelp,
-  LayoutDashboard,
-  Pin,
-  RefreshCw,
-  ShieldCheck,
-  Sparkles,
-} from "lucide-react";
+import { ArrowDownRight, Monitor, ShieldCheck, Sparkles } from "lucide-react";
 import type {
   AccountSnapshot,
-  Balance,
+  AccountSummary,
+  AppSettings,
   Overview,
-  QuotaWindow,
+  ProviderSummary,
   RefreshStatus,
 } from "./generated/types";
 import { ConnectProvider } from "./ConnectProvider";
-import type { ConnectProviderId } from "./ConnectProvider";
 import { ipc } from "./ipc";
+import {
+  asLanguage,
+  copy,
+  localeFor,
+  locateFailed,
+  lowWindowAlert,
+  needsAttention,
+  pick,
+  rowCopy,
+  type Copy,
+  type Language,
+} from "./i18n";
+import {
+  accountStatus,
+  evidenceStatusFor,
+  LOW_THRESHOLD,
+  markClassFor as markClassForId,
+  sourceLabel,
+  type EvidenceStatus,
+  type QuotaView,
+} from "./accountStatus";
+import { IconRail, type ShellView } from "./components/IconRail";
+import { TopBar, type LowAlert } from "./components/TopBar";
+import { HeroCard } from "./components/HeroCard";
+import { AccountList } from "./components/AccountList";
+import { StatusOverviewCard } from "./components/StatusOverviewCard";
+import { QuickActionsCard } from "./components/QuickActionsCard";
+import { VaultCard } from "./components/VaultCard";
+import { Toast, type ToastItem } from "./components/Toast";
+import { Banner, bannerToneFor } from "./components/Banner";
+import { Skeleton } from "./components/Skeleton";
+import { TrayPanel } from "./components/TrayPanel";
+import { SettingsPage } from "./components/SettingsPage";
+import { enter, themeFade } from "./motion";
+import { AccountDetailPage } from "./components/AccountDetailPage";
 
 const panel = new URLSearchParams(window.location.search).has("panel");
 
-type QuotaView = "remaining" | "used";
 type AccountSort = "default" | "lowest";
-type Language = "en" | "zh";
 type ThemePreference = "system" | "light" | "dark";
 
-type Copy = {
-  remaining: string;
-  used: string;
-  remainingUnavailable: string;
-  usedUnavailable: string;
-  lowRemaining: string;
-  nextRecovery: string;
-  resets: string;
-  balance: string;
-  source: string;
-  simulatedDemo: string;
-  rolling: string;
-  fixedPeriod: string;
-  periodUnavailable: string;
-  simulatedData: string;
-  updated: string;
-  emptyTitle: string;
-  emptyDescription: string;
-  reloadDemo: string;
-};
-
-const copy: Record<Language, Copy> = {
-  en: {
-    remaining: "Remaining",
-    used: "Used",
-    remainingUnavailable: "Remaining amount unavailable",
-    usedUnavailable: "Used amount unavailable",
-    lowRemaining: "Low remaining",
-    nextRecovery: "Next recovery",
-    resets: "Resets",
-    balance: "Balance",
-    source: "Source",
-    simulatedDemo: "Simulated demo",
-    rolling: "Rolling",
-    fixedPeriod: "Fixed period",
-    periodUnavailable: "Period unavailable",
-    simulatedData: "Simulated data",
-    updated: "Updated",
-    emptyTitle: "No accounts to show",
-    emptyDescription: "Reload accounts or connect a provider account.",
-    reloadDemo: "Reload accounts",
-  },
-  zh: {
-    remaining: "剩余",
-    used: "已用",
-    remainingUnavailable: "剩余数量不可用",
-    usedUnavailable: "已用数量不可用",
-    lowRemaining: "剩余偏低",
-    nextRecovery: "下次恢复",
-    resets: "重置",
-    balance: "余额",
-    source: "来源",
-    simulatedDemo: "模拟演示",
-    rolling: "滚动周期",
-    fixedPeriod: "固定周期",
-    periodUnavailable: "周期不可用",
-    simulatedData: "模拟数据",
-    updated: "更新于",
-    emptyTitle: "没有可显示的账户",
-    emptyDescription: "重新加载账户，或连接供应商账户。",
-    reloadDemo: "重新加载账户",
-  },
-};
+/**
+ * New installs default to Chinese (persisted backend default). Older test
+ * doubles may omit the settings IPC entirely; those keep the legacy English
+ * first paint until a settings payload arrives.
+ */
+function initialSettings(): AppSettings {
+  return {
+    language: typeof ipc.getSettings === "function" ? "zh" : "en",
+    theme: "system",
+    refreshIntervalSecs: 300,
+    lowThreshold: LOW_THRESHOLD,
+    notificationsEnabled: true,
+    quietHours: false,
+    trayHintSeen: false,
+  };
+}
 
 function message(error: unknown): string {
   if (
@@ -103,347 +79,366 @@ function message(error: unknown): string {
   return String(error);
 }
 
-function localTime(value: string, language: Language): string {
-  return new Intl.DateTimeFormat(language === "zh" ? "zh-CN" : "en-US", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
-}
-
-function quotaLabel(quota: QuotaWindow, language: Language): string {
-  if (language === "en") return quota.label;
-  const labels: Record<string, string> = {
-    "usage-total": "总用量",
-    "usage-daily": "今日用量（UTC）",
-    "usage-weekly": "本周用量（UTC）",
-    "usage-monthly": "本月用量（UTC）",
-    "free-model-daily": "免费模型等级额度 · 每日（UTC）",
-  };
-  if (quota.windowId === "key-limit") {
-    if (quota.label.endsWith("· daily")) return "密钥积分上限 · 每日";
-    if (quota.label.endsWith("· weekly")) return "密钥积分上限 · 每周";
-    if (quota.label.endsWith("· monthly")) return "密钥积分上限 · 每月";
-    if (quota.label.endsWith("· unlimited")) return "密钥积分上限 · 无限制";
-    return "密钥积分上限";
+/** Best-effort IPC helper: missing or failing joins fall back instead of breaking the load. */
+async function safeInvoke<T>(
+  fn: (() => Promise<T>) | undefined,
+  fallback: T,
+): Promise<T> {
+  try {
+    return (await fn?.()) ?? fallback;
+  } catch {
+    return fallback;
   }
-  return labels[quota.windowId] ?? quota.label;
 }
 
-function balanceLabel(
-  balance: Balance,
+/**
+ * Search filter for the top-bar search popover: matches provider name, alias
+ * and the displayed source label (F20 — the row's src-tag text, so searching
+ * "Verified"/"已验证" finds the verified tier). Pure visibility filter —
+ * relative order is preserved, so sorting is never affected.
+ */
+export function filterAccounts(
+  accounts: AccountSnapshot[],
+  query: string,
   language: Language,
-  fallback: string,
-): string {
-  switch (balance.kind) {
-    case "total":
-      return language === "zh" ? "可用余额" : "Available balance";
-    case "granted":
-      return language === "zh" ? "赠送余额" : "Granted balance";
-    case "topped_up":
-      return language === "zh" ? "充值余额" : "Topped-up balance";
-    case null:
-      return fallback;
-  }
+  evidenceFor: (account: AccountSnapshot) => EvidenceStatus | undefined,
+): AccountSnapshot[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return accounts;
+  return accounts.filter((account) => {
+    const sourceText = sourceLabel(account, evidenceFor(account), language);
+    return `${account.providerName} ${account.alias} ${sourceText}`
+      .toLowerCase()
+      .includes(needle);
+  });
 }
 
-function QuotaRow({
-  quota,
-  view,
-  language,
-  t,
-}: {
-  quota: QuotaWindow;
-  view: QuotaView;
-  language: Language;
-  t: Copy;
-}) {
-  const percent =
-    view === "remaining" ? quota.remainingPercent : quota.usedPercent;
-  const amount = view === "remaining" ? quota.remaining : quota.used;
-  const low = quota.remainingPercent !== null && quota.remainingPercent <= 15;
-  const unitFor = (value: string) =>
-    quota.unit === "percent"
-      ? "%"
-      : language === "zh"
-        ? { request: "次", token: "Token", credit: "积分" }[quota.unit]
-        : `${quota.unit}${value === "1" ? "" : "s"}`;
-  const formatAmount = (value: string) => {
-    const unit = unitFor(value);
-    return `${value}${unit === "%" ? "%" : ` ${unit}`}`;
-  };
-  const unit = unitFor(amount ?? "");
-  const amountLabel =
-    amount !== null
-      ? language === "zh"
-        ? `${view === "used" ? t.used : t.remaining} ${amount}${quota.limit !== null ? ` / ${quota.limit}` : ""}${unit === "%" ? "%" : ` ${unit}`}`
-        : `${amount}${quota.limit !== null ? ` / ${quota.limit}` : ""} ${unit} ${view}`
-      : percent === null
-        ? view === "used"
-          ? t.usedUnavailable
-          : `${t.remainingUnavailable}${quota.used !== null ? ` · ${t.used}: ${formatAmount(quota.used)}` : ""}`
-        : view === "used"
-          ? t.used
-          : t.remaining;
-  return (
-    <div className="quota-row">
-      <div className="quota-label">
-        <span>{quotaLabel(quota, language)}</span>
-        <strong className={low ? "warning-text" : ""}>
-          {percent === null ? "—" : `${Number(percent.toFixed(1))}%`}
-        </strong>
-      </div>
-      {percent !== null && (
-        <div
-          className="meter"
-          role="progressbar"
-          aria-label={`${quotaLabel(quota, language)} ${view === "used" ? t.used : t.remaining}`}
-          aria-valuenow={percent}
-          aria-valuemin={0}
-          aria-valuemax={100}
-        >
-          <span
-            className={low ? "meter-fill low" : "meter-fill"}
-            style={{ width: `${percent}%` }}
-          />
-        </div>
-      )}
-      <div className="quota-meta">
-        <span>{amountLabel}</span>
-        {low && <span className="low-label">{t.lowRemaining}</span>}
-        {quota.nextRecoveryAt && (
-          <span>
-            {t.nextRecovery} {localTime(quota.nextRecoveryAt, language)}
-          </span>
-        )}
-        {quota.resetAt && (
-          <span>
-            {t.resets} {localTime(quota.resetAt, language)}
-          </span>
-        )}
-      </div>
-      {quota.windowId === "free-model-daily" && (
-        <p className="quota-hint">
-          {language === "zh"
-            ? "这是等级策略，部分账户或请求可能不受此限制。"
-            : "Tier policy; some accounts or requests may be exempt."}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function ProviderCard({
-  account,
-  view,
-  language,
-  t,
-  onRemoved,
-}: {
+/**
+ * Decorate accounts with their lowest known remaining percent and sort them
+ * (lowest first with nulls last). Visibility filtering happens first and never
+ * reorders; the tray list sorts the same way but skips the query filter (F9).
+ */
+function sortedRows(
+  accounts: AccountSnapshot[],
+  accountSort: AccountSort,
+): Array<{
   account: AccountSnapshot;
-  view: QuotaView;
+  index: number;
+  lowest: number | null;
+}> {
+  const rows = accounts.map((account, index) => {
+    const known = account.snapshot.windows
+      .map((quota) => quota.remainingPercent)
+      .filter(
+        (percent): percent is number =>
+          percent !== null &&
+          Number.isFinite(percent) &&
+          percent >= 0 &&
+          percent <= 100,
+      );
+    return {
+      account,
+      index,
+      lowest: known.length ? Math.min(...known) : null,
+    };
+  });
+  if (accountSort === "lowest") {
+    rows.sort((a, b) => {
+      if (a.lowest === null) return b.lowest === null ? a.index - b.index : 1;
+      if (b.lowest === null) return -1;
+      return a.lowest - b.lowest || a.index - b.index;
+    });
+  }
+  return rows;
+}
+
+/**
+ * Low-quota alerts for the notifications popover — one entry per account whose
+ * accountStatus() is low (same source as the status pills and the tray/overview
+ * counters): window lows describe the worst percentage, balance-only lows
+ * (rule ④) surface the insufficient-balance note.
+ */
+function lowAlertsFor(
+  overview: Overview | null,
+  language: Language,
+  threshold: number,
+): LowAlert[] {
+  if (!overview) return [];
+  const alerts: LowAlert[] = [];
+  for (const account of overview.accounts) {
+    if (accountStatus(account, threshold) !== "low") continue;
+    const lows = account.snapshot.windows.filter(
+      (window) =>
+        window.remainingPercent !== null &&
+        window.remainingPercent <= threshold,
+    );
+    const title = `${account.providerName} · ${account.alias}`;
+    if (lows.length === 0) {
+      alerts.push({
+        accountId: account.accountId,
+        title,
+        description: pick(copy.balance_insufficient_for_api_calls, language),
+      });
+      continue;
+    }
+    const worst = lows.reduce((min, window) =>
+      (window.remainingPercent ?? 101) < (min.remainingPercent ?? 101)
+        ? window
+        : min,
+    );
+    const percent = Math.round(worst.remainingPercent ?? 0);
+    alerts.push({
+      accountId: account.accountId,
+      title,
+      description: lowWindowAlert(percent, threshold, language),
+    });
+  }
+  return alerts;
+}
+
+type OverviewBodyProps = {
   language: Language;
   t: Copy;
-  onRemoved: () => Promise<void>;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  const [removing, setRemoving] = useState(false);
-  const [removeError, setRemoveError] = useState<string | null>(null);
-  const detailsId = `details-${account.accountId}`;
-  const isDemo = account.snapshot.source === "demo";
-  const remove = async () => {
-    setRemoving(true);
-    setRemoveError(null);
-    try {
-      if (!(await ipc.removeAccount(account.accountId))) {
-        throw new Error("Account was not removed");
-      }
-      await onRemoved();
-    } catch (reason) {
-      const eventError =
-        typeof reason === "object" &&
-        reason !== null &&
-        "code" in reason &&
-        reason.code === "event_error";
-      setRemoveError(
-        eventError
-          ? language === "zh"
-            ? "账户已删除，但窗口未能更新，请重新加载。"
-            : "Account removed, but the window could not update. Reload it."
-          : language === "zh"
-            ? "无法完整删除账户，请检查系统凭据库后重试。"
-            : "Could not fully remove the account. Check your system credential store and retry.",
-      );
-    } finally {
-      setRemoving(false);
-    }
-  };
-  return (
-    <article className="provider-card">
-      <div className="provider-header">
-        <button
-          className="provider-toggle"
-          aria-expanded={expanded}
-          aria-controls={detailsId}
-          aria-label={`${expanded ? (language === "zh" ? "隐藏" : "Hide") : language === "zh" ? "显示" : "Show"} ${language === "zh" ? "详情：" : "details for"} ${account.providerName}, ${account.alias}`}
-          onClick={() => setExpanded(!expanded)}
-        >
-          <span
-            className={`provider-mark mark-${account.accountId.slice(-1)}`}
-            aria-hidden="true"
+  quotaView: QuotaView;
+  setQuotaView: (view: QuotaView) => void;
+  accountSort: AccountSort;
+  setAccountSort: (sort: AccountSort) => void;
+  query: string;
+  onClearQuery: () => void;
+  threshold: number;
+  evidenceFor: (account: AccountSnapshot) => EvidenceStatus | undefined;
+  markClassFor: (account: AccountSnapshot) => string;
+  overview: Overview | null;
+  accounts: Array<{ account: AccountSnapshot }> | null;
+  loading: boolean;
+  error: string | null;
+  refreshStatus: RefreshStatus | null;
+  lowCount: number | null;
+  hasDemo: boolean;
+  hasReal: boolean;
+  hasPercentage: boolean;
+  hasUnknownPercentage: boolean;
+  onRetry: () => void;
+  onRetryRefresh: () => void;
+  onReload: () => void;
+  onLoadDemo: () => void;
+  onRemoveDemo: () => void;
+  onRefreshAll: () => void;
+  onAddAccount: () => void;
+  onOpenSettings: () => void;
+  onOpenDetail: (accountId: string) => void;
+  onToast: (message: string) => void;
+  trayHintSeen: boolean;
+  onDismissTrayHint: () => void;
+};
+
+function OverviewBody({
+  language,
+  t,
+  quotaView,
+  setQuotaView,
+  accountSort,
+  setAccountSort,
+  query,
+  onClearQuery,
+  threshold,
+  evidenceFor,
+  markClassFor,
+  overview,
+  accounts,
+  loading,
+  error,
+  refreshStatus,
+  lowCount,
+  hasDemo,
+  hasReal,
+  hasPercentage,
+  hasUnknownPercentage,
+  onRetry,
+  onRetryRefresh,
+  onReload,
+  onLoadDemo,
+  onRemoveDemo,
+  onRefreshAll,
+  onAddAccount,
+  onOpenSettings,
+  onOpenDetail,
+  onToast,
+  trayHintSeen,
+  onDismissTrayHint,
+}: OverviewBodyProps) {
+  const mainContent = (
+    <>
+      {!trayHintSeen && (
+        <div className="demo-notice tray-hint" data-enter role="note">
+          <Monitor size={16} aria-hidden="true" />
+          <span>
+            <strong>{pick(copy.trayHintTitle, language)}</strong>{" "}
+            {pick(copy.trayHintBody, language)}
+          </span>
+          <button
+            type="button"
+            className="demo-remove"
+            onClick={onDismissTrayHint}
           >
-            {account.providerName.charAt(0)}
-          </span>
-          <span className="provider-title">
-            <strong>{account.providerName}</strong>
-            <span>{account.alias}</span>
-          </span>
-          <ChevronDown
-            size={16}
-            className={expanded ? "chevron expanded" : "chevron"}
-            aria-hidden="true"
-          />
-        </button>
-        <span className="source-tag">
-          {isDemo ? "Demo" : language === "zh" ? "实验性" : "Experimental"}
-        </span>
-      </div>
-      {account.snapshot.windows.length > 0 && (
-        <div className="quota-list">
-          {account.snapshot.windows.map((quota) => (
-            <QuotaRow
-              key={quota.windowId}
-              quota={quota}
-              view={view}
-              language={language}
-              t={t}
-            />
-          ))}
+            {pick(copy.trayHintDismiss, language)}
+          </button>
         </div>
       )}
-      {account.snapshot.balances.length > 0 && (
-        <div className="balance-list">
-          {account.snapshot.balances.map((balance) => (
-            <div
-              className="balance"
-              key={`${balance.currency}-${balance.kind ?? "balance"}`}
-            >
-              <span>{balanceLabel(balance, language, t.balance)}</span>
-              <strong>
-                {balance.currency}{" "}
-                {balance.amount ??
-                  (language === "zh" ? "未报告" : "Not reported")}
-              </strong>
-            </div>
-          ))}
+      {hasDemo && (
+        <div className="demo-notice" data-enter>
+          <Sparkles size={16} />
+          <span>
+            {hasReal ? (
+              <>
+                <strong>{pick(copy.includes_demo_data, language)}</strong>{" "}
+                {pick(
+                  copy.demo_accounts_are_simulated_connected_accoun,
+                  language,
+                )}
+              </>
+            ) : (
+              <>
+                <strong>
+                  {pick(copy.you_re_exploring_with_demo_data, language)}
+                </strong>{" "}
+                {pick(copy.these_accounts_and_values_are_simulated, language)}
+              </>
+            )}
+          </span>
+          <button type="button" className="demo-remove" onClick={onRemoveDemo}>
+            {pick(copy.removeDemo, language)}
+          </button>
         </div>
       )}
-      {account.snapshot.balanceSufficient !== null && (
-        <p
-          className={
-            account.snapshot.balanceSufficient
-              ? "balance-state"
-              : "balance-state insufficient"
+      {refreshStatus?.error && (
+        <Banner
+          tone={bannerToneFor(refreshStatus.error.code)}
+          actionLabel={
+            bannerToneFor(refreshStatus.error.code) === "danger"
+              ? pick(copy.reconnect, language)
+              : pick(copy.retryRefresh, language)
+          }
+          actionDisabled={refreshStatus.inFlight}
+          onAction={
+            bannerToneFor(refreshStatus.error.code) === "danger"
+              ? onAddAccount
+              : onRetryRefresh
           }
         >
-          {account.snapshot.balanceSufficient
-            ? language === "zh"
-              ? "余额足以调用 API"
-              : "Balance sufficient for API calls"
-            : language === "zh"
-              ? "余额不足以调用 API"
-              : "Balance insufficient for API calls"}
-          {account.snapshot.balances.length === 0 &&
-            (language === "zh" ? " · 未报告余额" : " · No balance reported")}
-        </p>
+          {`${refreshStatus.stale ? `${pick(copy.stalePrefix, language)} ` : ""}${refreshStatus.error.message}`}
+        </Banner>
       )}
-      <div className="provider-details" id={detailsId} hidden={!expanded}>
-        <div>
-          <span>{t.source}</span>
-          <strong>
-            {isDemo
-              ? t.simulatedDemo
-              : language === "zh"
-                ? "官方 API · 实验性"
-                : "Official API · experimental"}
-          </strong>
-        </div>
-        {account.snapshot.windows.map((quota) => (
-          <div key={quota.windowId}>
-            <span>{quotaLabel(quota, language)}</span>
-            <strong>
-              {quota.period.kind === "rolling"
-                ? `${t.rolling} · ${quota.period.seconds}${language === "zh" ? " 秒" : " seconds"}`
-                : quota.period.kind === "fixed"
-                  ? t.fixedPeriod
-                  : t.periodUnavailable}
-            </strong>
-          </div>
-        ))}
-      </div>
-      {!panel && !isDemo && expanded && (
-        <div className="account-removal">
-          {confirming ? (
-            <div className="removal-confirmation">
-              <span>
-                {language === "zh"
-                  ? "删除此账户及其系统凭据？"
-                  : "Remove this account and its system credential?"}
-              </span>
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setConfirming(false)}
-                  disabled={removing}
-                >
-                  {language === "zh" ? "取消" : "Cancel"}
-                </button>
-                <button
-                  type="button"
-                  className="remove-button"
-                  onClick={() => void remove()}
-                  disabled={removing}
-                >
-                  {removing
-                    ? language === "zh"
-                      ? "正在删除…"
-                      : "Removing…"
-                    : language === "zh"
-                      ? "确认删除"
-                      : "Confirm removal"}
-                </button>
-              </div>
-            </div>
-          ) : (
-            <button
-              type="button"
-              className="remove-button"
-              onClick={() => setConfirming(true)}
-            >
-              {language === "zh" ? "删除账户" : "Remove account"}
-            </button>
-          )}
-          {removeError && (
-            <p className="connect-error" role="alert">
-              {removeError}
-            </p>
-          )}
+      {overview && (
+        <HeroCard
+          overview={overview}
+          view={quotaView}
+          onViewChange={setQuotaView}
+          language={language}
+          valueStrings={t}
+          threshold={threshold}
+          onAddAccount={onAddAccount}
+          onLoadDemo={onLoadDemo}
+        />
+      )}
+      <AccountList
+        accounts={accounts ?? []}
+        total={overview?.accounts.length ?? "—"}
+        query={query}
+        onClearQuery={onClearQuery}
+        threshold={threshold}
+        accountSort={accountSort}
+        onAccountSortChange={setAccountSort}
+        language={language}
+        view={quotaView}
+        strings={t}
+        evidenceFor={evidenceFor}
+        markClassFor={markClassFor}
+        removable
+        onRemoved={onReload}
+        onOpenDetail={onOpenDetail}
+        status={
+          <>
+            <span
+              className={
+                refreshStatus?.inFlight ||
+                lowCount === null ||
+                !hasPercentage ||
+                (lowCount === 0 && hasUnknownPercentage)
+                  ? "neutral-dot"
+                  : lowCount > 0
+                    ? "warning-dot"
+                    : "status-dot"
+              }
+            />{" "}
+            {refreshStatus?.inFlight
+              ? pick(copy.refreshing_accounts, language)
+              : lowCount === null
+                ? pick(copy.awaiting_data, language)
+                : !hasPercentage
+                  ? pick(copy.no_percentage_reported, language)
+                  : lowCount > 0
+                    ? needsAttention(lowCount ?? 0, language)
+                    : hasUnknownPercentage
+                      ? pick(copy.some_percentages_unavailable, language)
+                      : pick(copy.no_low_limits_reported, language)}
+          </>
+        }
+      />
+      {error && error !== refreshStatus?.error?.message && (
+        <Banner
+          tone="danger"
+          actionLabel={pick(copy.tryAgain, language)}
+          onAction={onRetry}
+        >
+          {`${overview ? pick(copy.previousPrefix, language) : ""}${pick(copy.couldNotUpdate, language)}${error}`}
+        </Banner>
+      )}
+      {loading && !overview && <Skeleton language={language} />}
+      {overview && overview.accounts.length === 0 && !loading && !error && (
+        <div className="empty-state" role="status">
+          <p>{t.emptyDescription}</p>
         </div>
       )}
-      <div className="card-footer">
-        <span>
-          <span className={isDemo ? "status-dot" : "neutral-dot"} />{" "}
-          {isDemo
-            ? t.simulatedData
-            : language === "zh"
-              ? "已保存 · 官方 API"
-              : "Saved data · official API"}
-        </span>
-        <span>
-          {t.updated} {localTime(account.snapshot.observedAt, language)}
-        </span>
+      <div className="footnote">
+        <ShieldCheck size={15} />{" "}
+        {hasReal
+          ? pick(copy.connected_accounts_request_data_from_the_off, language)
+          : pick(
+              copy.no_credentials_or_network_connection_needed_,
+              language,
+            )}{" "}
+        <span>{pick(copy.built_for_a_little_peace_of_mind, language)}</span>
       </div>
-    </article>
+    </>
+  );
+  return (
+    <div className="dash-grid">
+      <div className="dash-main" data-enter>
+        {mainContent}
+      </div>
+      <aside className="dash-side">
+        <StatusOverviewCard
+          accounts={overview?.accounts ?? []}
+          language={language}
+          threshold={threshold}
+        />
+        <QuickActionsCard
+          language={language}
+          onRefresh={onRefreshAll}
+          onAddAccount={onAddAccount}
+          onOpenSettings={onOpenSettings}
+        />
+        <VaultCard
+          accounts={overview?.accounts ?? []}
+          language={language}
+          onRefresh={onRefreshAll}
+          onAddAccount={onAddAccount}
+          onOpenSettings={onOpenSettings}
+          onToast={onToast}
+        />
+      </aside>
+    </div>
   );
 }
 
@@ -452,19 +447,57 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [pinned, setPinned] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [showConnect, setShowConnect] = useState<ConnectProviderId | null>(
-    null,
-  );
-  const deepSeekTrigger = useRef<HTMLButtonElement>(null);
-  const openRouterTrigger = useRef<HTMLButtonElement>(null);
+  // in-memory route: "account/detail" carries the detail page (no URL routing)
+  const [view, setView] = useState<ShellView | "account/detail">("overview");
+  const [detailAccountId, setDetailAccountId] = useState<string | null>(null);
+  const [settingsSection, setSettingsSection] = useState("general");
+  // persisted settings (SQLite) — synced between the main and tray windows
+  const [settings, setSettings] = useState<AppSettings>(initialSettings);
+  const settingsRef = useRef(settings);
+  const language: Language = asLanguage(settings.language);
+  const theme: ThemePreference =
+    settings.theme === "light"
+      ? "light"
+      : settings.theme === "dark"
+        ? "dark"
+        : "system";
+  const lowThreshold = settings.lowThreshold;
+  const refreshInterval = settings.refreshIntervalSecs;
+  const [query, setQuery] = useState("");
+  const [providerIdByAccount, setProviderIdByAccount] = useState<
+    Map<string, string>
+  >(new Map());
+  const [providers, setProviders] = useState<ProviderSummary[]>([]);
+  const toastSeq = useRef(0);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const locateSeq = useRef(0);
+  const handledLocate = useRef(0);
+  const [pendingLocate, setPendingLocate] = useState<{
+    id: string;
+    seq: number;
+  } | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const themeInit = useRef(true);
   const [quotaView, setQuotaView] = useState<QuotaView>("remaining");
   const [accountSort, setAccountSort] = useState<AccountSort>("default");
-  const [language, setLanguage] = useState<Language>("en");
-  const [theme, setTheme] = useState<ThemePreference>("system");
   const [refreshStatus, setRefreshStatus] = useState<RefreshStatus | null>(
     null,
   );
-  const t = copy[language];
+  const t = rowCopy[language];
+
+  // R5: route-enter cascade (skipped wholesale under reduced motion)
+  useEffect(() => {
+    enter(contentRef.current);
+  }, [view, detailAccountId, loading]);
+
+  // R5: theme cross-fade so light/dark never flashes (first paint skips)
+  useEffect(() => {
+    if (themeInit.current) {
+      themeInit.current = false;
+      return;
+    }
+    themeFade();
+  }, [theme]);
 
   useEffect(() => {
     const media = window.matchMedia?.("(prefers-color-scheme: light)");
@@ -474,21 +507,122 @@ export function App() {
       document.documentElement.dataset.theme = resolved;
     };
     applyTheme();
-    document.documentElement.lang = language === "zh" ? "zh-CN" : "en";
+    document.documentElement.lang = localeFor(language);
     media?.addEventListener?.("change", applyTheme);
     return () => media?.removeEventListener?.("change", applyTheme);
   }, [language, theme]);
 
   const load = useCallback(async () => {
     try {
-      const data = await ipc.getOverview();
+      // listAccounts joins AccountSummary.providerId onto snapshots (the DTO
+      // carries none); listProviders supplies evidence for the source labels.
+      // Both are best-effort: a missing/failing join must not lose the overview.
+      const [data, summaries, providerList] = await Promise.all([
+        ipc.getOverview(),
+        safeInvoke(ipc.listAccounts, [] as AccountSummary[]),
+        safeInvoke(ipc.listProviders, [] as ProviderSummary[]),
+      ]);
       setOverview(data);
+      setProviderIdByAccount(
+        new Map(
+          summaries.map((summary) => [summary.accountId, summary.providerId]),
+        ),
+      );
+      setProviders(providerList);
       setError(null);
     } catch (reason) {
       setError(message(reason));
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  const applySettings = useCallback((next: AppSettings) => {
+    settingsRef.current = next;
+    setSettings(next);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    let dispose: (() => void) | undefined;
+    const loadSettings =
+      typeof ipc.getSettings === "function"
+        ? safeInvoke<AppSettings | null>(() => ipc.getSettings(), null).then(
+            (loaded) => {
+              if (active && loaded) applySettings(loaded);
+            },
+          )
+        : Promise.resolve();
+    void loadSettings;
+    const listen = ipc.onSettingsChanged;
+    if (typeof listen === "function") {
+      Promise.resolve(listen((event) => applySettings(event.payload)))
+        .then((off) => {
+          if (active) dispose = off;
+          else off();
+        })
+        .catch(() => {});
+    }
+    return () => {
+      active = false;
+      dispose?.();
+    };
+  }, [applySettings]);
+
+  const persistTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const persistSettings = useCallback(
+    (next: AppSettings) => {
+      const update = ipc.updateSettings;
+      if (typeof update !== "function") return;
+      void Promise.resolve(update(next))
+        .then((saved) => {
+          if (saved) applySettings(saved);
+        })
+        .catch((reason: unknown) => setError(message(reason)));
+    },
+    [applySettings],
+  );
+  const saveSettings = useCallback(
+    (patch: Partial<AppSettings>) => {
+      const next = { ...settingsRef.current, ...patch };
+      settingsRef.current = next;
+      setSettings(next);
+      if (persistTimer.current) clearTimeout(persistTimer.current);
+      if (Object.keys(patch).length === 1 && "lowThreshold" in patch) {
+        persistTimer.current = setTimeout(() => {
+          persistTimer.current = null;
+          persistSettings(settingsRef.current);
+        }, 200);
+      } else {
+        persistSettings(next);
+      }
+    },
+    [persistSettings],
+  );
+
+  useEffect(() => {
+    if (panel) return;
+    let active = true;
+    let dispose: (() => void) | undefined;
+    const listen = ipc.onNavigate;
+    if (typeof listen !== "function") return;
+    Promise.resolve(
+      listen((event) => {
+        if (!active) return;
+        if (event.payload === "settings") setView("settings");
+        else if (event.payload === "connect") setView("connect");
+        else setView("overview");
+      }),
+    )
+      .then((off) => {
+        if (active) dispose = off;
+        else off();
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      dispose?.();
+    };
   }, []);
 
   useEffect(() => {
@@ -573,12 +707,12 @@ export function App() {
       setError(message(reason));
     }
   };
+  // Account-level low count — same accountStatus() source as the row status
+  // pills and the status-overview card (window-only counting missed the
+  // balance-only low case of rule ④).
   const lowCount = overview
-    ? overview.accounts.filter((account) =>
-        account.snapshot.windows.some(
-          (item) =>
-            item.remainingPercent !== null && item.remainingPercent <= 15,
-        ),
+    ? overview.accounts.filter(
+        (account) => accountStatus(account, lowThreshold) === "low",
       ).length
     : null;
   const hasDemo =
@@ -597,513 +731,337 @@ export function App() {
         account.snapshot.windows.length === 0 ||
         account.snapshot.windows.some((item) => item.remainingPercent === null),
     ) ?? false;
-  const accounts = overview?.accounts.map((account, index) => {
-    const known = account.snapshot.windows
-      .map((quota) => quota.remainingPercent)
-      .filter(
-        (percent): percent is number =>
-          percent !== null &&
-          Number.isFinite(percent) &&
-          percent >= 0 &&
-          percent <= 100,
-      );
-    return { account, index, lowest: known.length ? Math.min(...known) : null };
-  });
-  if (accountSort === "lowest") {
-    accounts?.sort((a, b) => {
-      if (a.lowest === null) return b.lowest === null ? a.index - b.index : 1;
-      if (b.lowest === null) return -1;
-      return a.lowest - b.lowest || a.index - b.index;
+
+  // Join helpers: evidence status comes from list_providers by provider name;
+  // provider ids come from the listAccounts join (AccountSnapshot has none).
+  const evidenceFor = (account: AccountSnapshot) =>
+    evidenceStatusFor(account.providerName, providers);
+  const markClassFor = (account: AccountSnapshot) =>
+    markClassForId(
+      providerIdByAccount.get(account.accountId),
+      account.providerName,
+    );
+
+  // Visibility filter only: it never reorders, so the sort below is unaffected.
+  const visible = overview
+    ? filterAccounts(overview.accounts, query, language, evidenceFor)
+    : null;
+  const accounts = visible ? sortedRows(visible, accountSort) : null;
+
+  const lowAlerts = lowAlertsFor(overview, language, lowThreshold);
+
+  // F9: the tray shows every account — the dashboard's search filter is a
+  // dashboard concern; only the sort applies here.
+  const trayAccountList = overview
+    ? sortedRows(overview.accounts, accountSort).map(({ account }) => account)
+    : [];
+  const latestObservedAt =
+    overview && overview.accounts.length
+      ? overview.accounts.reduce(
+          (latest, account) =>
+            account.snapshot.observedAt > latest
+              ? account.snapshot.observedAt
+              : latest,
+          overview.accounts[0].snapshot.observedAt,
+        )
+      : null;
+
+  const pushToast = useCallback((message: string) => {
+    toastSeq.current += 1;
+    const id = toastSeq.current;
+    setToasts((list) => [...list, { id, message }]);
+  }, []);
+  const dismissToast = useCallback((id: number) => {
+    setToasts((list) => list.filter((item) => item.id !== id));
+  }, []);
+
+  /**
+   * Notification action: locate the account row and focus its expand button
+   * (no detail route). The row only exists on the overview view and only when
+   * the search filter keeps it visible, so switching views / clearing the
+   * filter is part of "locate" — focus must never be dropped to body.
+   */
+  const locateAccount = (accountId: string) => {
+    setView("overview");
+    if (
+      overview &&
+      query &&
+      filterAccounts(overview.accounts, query, language, evidenceFor).every(
+        (account) => account.accountId !== accountId,
+      )
+    ) {
+      setQuery("");
+    }
+    locateSeq.current += 1;
+    setPendingLocate({ id: accountId, seq: locateSeq.current });
+  };
+
+  // Pure DOM side effect once the locate commit renders the row (see
+  // locateAccount). F7: a locate that cannot find the row is never silent —
+  // it keeps focus on the notifications trigger and says so in a toast.
+  useEffect(() => {
+    if (!pendingLocate) return;
+    if (handledLocate.current === pendingLocate.seq) return;
+    handledLocate.current = pendingLocate.seq;
+    const row = document.getElementById(`account-${pendingLocate.id}`);
+    if (row) {
+      row.scrollIntoView?.({ block: "nearest" });
+      row.querySelector<HTMLElement>(".provider-toggle")?.focus();
+      return;
+    }
+    // Defensive fallback (e.g. the account was removed concurrently): keep
+    // focus on the notifications trigger instead of letting it die at body.
+    pushToast(pick(locateFailed, language));
+    document.querySelector<HTMLElement>("[data-notify-trigger]")?.focus();
+  }, [pendingLocate, pushToast, language]);
+
+  const openDetail = (accountId: string) => {
+    setDetailAccountId(accountId);
+    setView("account/detail");
+  };
+  const closeDetail = () => {
+    setDetailAccountId(null);
+    setView("overview");
+  };
+
+  const openConnect = () => {
+    setView("connect");
+  };
+
+  // Connecting always starts on the provider chooser page; "+ Add account"
+  // only opens that page — it never lays provider buttons on the dashboard.
+  const closeConnect = () => {
+    setView("overview");
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>("[data-add-account]")?.focus(),
+    );
+  };
+
+  const loadDemo = () =>
+    void action(async () => {
+      await ipc.loadDemo();
+      await load();
     });
+
+  const removeDemo = () =>
+    void action(async () => {
+      await ipc.removeDemo();
+      await load();
+    });
+
+  const toggleTheme = () => {
+    const media = window.matchMedia?.("(prefers-color-scheme: light)");
+    const resolved =
+      theme === "system" ? (media?.matches ? "light" : "dark") : theme;
+    saveSettings({ theme: resolved === "dark" ? "light" : "dark" });
+  };
+
+  const openMainView = (target: "overview" | "settings" | "connect") =>
+    void action(async () => {
+      if (typeof ipc.openMainView === "function") {
+        await ipc.openMainView(target);
+      } else {
+        await ipc.showDashboard();
+      }
+    });
+
+  const refreshDetail = () => {
+    if (!detailAccountId) return Promise.resolve();
+    if (typeof ipc.refreshAccount === "function") {
+      return ipc.refreshAccount(detailAccountId);
+    }
+    return ipc.refresh();
+  };
+
+  const overviewBody = (
+    <OverviewBody
+      language={language}
+      t={t}
+      quotaView={quotaView}
+      setQuotaView={setQuotaView}
+      accountSort={accountSort}
+      setAccountSort={setAccountSort}
+      query={query}
+      onClearQuery={() => setQuery("")}
+      threshold={lowThreshold}
+      evidenceFor={evidenceFor}
+      markClassFor={markClassFor}
+      overview={overview}
+      accounts={accounts}
+      loading={loading}
+      error={error}
+      refreshStatus={refreshStatus}
+      lowCount={lowCount}
+      hasDemo={hasDemo}
+      hasReal={hasReal}
+      hasPercentage={hasPercentage}
+      hasUnknownPercentage={hasUnknownPercentage}
+      onRetry={() => void (refreshStatus?.stale ? action(ipc.refresh) : load())}
+      onRetryRefresh={() => void action(ipc.refresh)}
+      onReload={() => void load()}
+      onLoadDemo={loadDemo}
+      onRemoveDemo={removeDemo}
+      onRefreshAll={() => void action(ipc.refresh)}
+      onAddAccount={openConnect}
+      onOpenSettings={() => setView("settings")}
+      onOpenDetail={openDetail}
+      onToast={pushToast}
+      trayHintSeen={settings.trayHintSeen}
+      onDismissTrayHint={() => saveSettings({ trayHintSeen: true })}
+    />
+  );
+
+  if (panel) {
+    return (
+      <>
+        <div className="app panel">
+          <TrayPanel
+            accounts={trayAccountList}
+            language={language}
+            view={quotaView}
+            onViewChange={setQuotaView}
+            accountSort={accountSort}
+            onAccountSortChange={setAccountSort}
+            hasDemo={hasDemo}
+            stale={refreshStatus?.stale ?? false}
+            lowCount={lowCount ?? 0}
+            threshold={lowThreshold}
+            refreshInterval={refreshInterval}
+            updatedAt={latestObservedAt}
+            pinned={pinned}
+            refreshInFlight={refreshStatus?.inFlight ?? false}
+            markClassFor={markClassFor}
+            evidenceFor={evidenceFor}
+            onRefresh={() => void action(ipc.refresh)}
+            onTogglePin={() =>
+              void action(async () => {
+                await ipc.setPanelPinned(!pinned);
+                setPinned(!pinned);
+              })
+            }
+            onOpenSettings={() => openMainView("settings")}
+            onOpenDashboard={() => openMainView("overview")}
+            onAddAccount={() => openMainView("connect")}
+          />
+        </div>
+        <Toast items={toasts} onDismiss={dismissToast} />
+      </>
+    );
   }
+
   return (
-    <div className={panel ? "app panel" : "app dashboard"}>
-      {!panel && (
-        <aside className="sidebar">
-          <div className="brand">
-            <div className="brand-icon">◇</div>
-            <div>
-              <strong>QuotaPrism</strong>
-              <small>MONITOR</small>
-            </div>
-          </div>
-          <div className="nav-caption">WORKSPACE</div>
-          <div className="nav-active">
-            <LayoutDashboard size={17} />{" "}
-            {language === "zh" ? "总览" : "Overview"}
-          </div>
-          <div className="sidebar-bottom">
-            <ShieldCheck size={17} />
-            <div>
-              <strong>
-                {language === "zh" ? "本地优先" : "Private by design"}
-              </strong>
-              <span>
-                {language === "zh"
-                  ? "数据保存在本机。"
-                  : "Data is stored locally."}
-              </span>
-            </div>
-          </div>
-        </aside>
-      )}
-      <main className="content">
-        <header className="topbar">
-          {panel ? (
-            <div className="compact-brand">
-              <span className="brand-icon">◇</span>
-              <strong>QuotaPrism</strong>
-            </div>
-          ) : (
-            <div className="breadcrumb">
-              {language === "zh" ? "工作区" : "Workspace"} <span>/</span>{" "}
-              <strong>{language === "zh" ? "总览" : "Overview"}</strong>
-            </div>
-          )}
-          <div className="top-actions">
-            <label className="appearance-control">
-              <span className="sr-only">
-                {language === "zh" ? "语言" : "Language"}
-              </span>
-              <select
-                aria-label={language === "zh" ? "语言" : "Language"}
-                value={language}
-                onChange={(event) =>
-                  setLanguage(event.target.value === "zh" ? "zh" : "en")
-                }
-              >
-                <option value="en">English</option>
-                <option value="zh">中文</option>
-              </select>
-            </label>
-            <label className="appearance-control">
-              <span className="sr-only">
-                {language === "zh" ? "主题" : "Theme"}
-              </span>
-              <select
-                aria-label={language === "zh" ? "主题" : "Theme"}
-                value={theme}
-                onChange={(event) =>
-                  setTheme(
-                    event.target.value === "light"
-                      ? "light"
-                      : event.target.value === "dark"
-                        ? "dark"
-                        : "system",
-                  )
-                }
-              >
-                <option value="system">
-                  {language === "zh" ? "跟随系统" : "System"}
-                </option>
-                <option value="light">
-                  {language === "zh" ? "浅色" : "Light"}
-                </option>
-                <option value="dark">
-                  {language === "zh" ? "深色" : "Dark"}
-                </option>
-              </select>
-            </label>
-            {hasDemo && (
-              <span className="demo-pill">
-                <Sparkles size={12} />{" "}
-                {hasReal
-                  ? language === "zh"
-                    ? "包含演示"
-                    : "INCLUDES DEMO"
-                  : language === "zh"
-                    ? "演示模式"
-                    : "DEMO MODE"}
-              </span>
-            )}
-            {panel && (
-              <button
-                className={`icon-button ${pinned ? "selected" : ""}`}
-                title={
-                  pinned
-                    ? language === "zh"
-                      ? "取消固定面板"
-                      : "Unpin panel"
-                    : language === "zh"
-                      ? "固定面板"
-                      : "Pin panel"
-                }
-                aria-label={
-                  pinned
-                    ? language === "zh"
-                      ? "取消固定面板"
-                      : "Unpin panel"
-                    : language === "zh"
-                      ? "固定面板"
-                      : "Pin panel"
-                }
-                aria-pressed={pinned}
-                onClick={() =>
-                  void action(async () => {
-                    await ipc.setPanelPinned(!pinned);
-                    setPinned(!pinned);
-                  })
-                }
-              >
-                <Pin size={16} />
-              </button>
-            )}
-            <button
-              className="icon-button"
-              title={
-                hasReal
-                  ? language === "zh"
-                    ? "刷新账户"
-                    : "Refresh accounts"
-                  : language === "zh"
-                    ? "刷新演示数据"
-                    : "Refresh demo"
-              }
-              aria-label={
-                hasReal
-                  ? language === "zh"
-                    ? "刷新账户"
-                    : "Refresh accounts"
-                  : language === "zh"
-                    ? "刷新演示数据"
-                    : "Refresh demo"
-              }
-              disabled={refreshStatus?.inFlight}
-              onClick={() => void action(ipc.refresh)}
-            >
-              <RefreshCw size={16} />
-            </button>
-          </div>
-        </header>
-        <div className="content-scroll">
-          <div className="page-heading">
-            <div>
-              <div className="eyebrow">
-                <span className="status-dot" />{" "}
-                {language === "zh" ? "本地总览" : "LOCAL OVERVIEW"}
-              </div>
-              <h1>
-                {panel
-                  ? language === "zh"
-                    ? "你的额度"
-                    : "Your quotas"
-                  : language === "zh"
-                    ? "更清晰地查看额度。"
-                    : "A clearer view of your quotas."}
-              </h1>
-              <p>
-                {panel
-                  ? language === "zh"
-                    ? "一目了然的使用情况。"
-                    : "Your usage, at a glance."
-                  : language === "zh"
-                    ? "让下一个创意多一点把握。"
-                    : "A little more clarity for your next big idea."}
-              </p>
-            </div>
-            {!panel && (
-              <div className="heading-art" aria-hidden="true">
-                ◇
-              </div>
-            )}
-          </div>
-          {hasDemo && (
-            <div className="demo-notice">
-              <Sparkles size={16} />
-              <span>
-                {hasReal ? (
-                  <>
-                    <strong>
-                      {language === "zh"
-                        ? "包含演示数据。"
-                        : "Includes demo data."}
-                    </strong>{" "}
-                    {language === "zh"
-                      ? "Demo 账户为模拟数据；已连接账户来自官方 API。"
-                      : "Demo accounts are simulated; connected accounts use the official API."}
-                  </>
-                ) : panel ? (
-                  <>
-                    <strong>
-                      {language === "zh" ? "演示数据。" : "Demo data."}
-                    </strong>{" "}
-                    {language === "zh"
-                      ? "所有账户和值均为模拟数据。"
-                      : "All accounts and values are simulated."}
-                  </>
-                ) : (
-                  <>
-                    <strong>
-                      {language === "zh"
-                        ? "你正在查看演示数据。"
-                        : "You're exploring with demo data."}
-                    </strong>{" "}
-                    {language === "zh"
-                      ? "这些账户和值均为模拟数据。"
-                      : "These accounts and values are simulated."}
-                  </>
-                )}
-              </span>
-            </div>
-          )}
-          {refreshStatus?.stale && refreshStatus.error && (
-            <div className="error-notice stale-notice" role="status">
-              <CircleHelp size={17} />
-              <span>
-                {language === "zh"
-                  ? "正在显示上次成功的数据。"
-                  : "Showing the last successful data."}{" "}
-                {refreshStatus.error.message}
-              </span>
-              <button
-                type="button"
-                disabled={refreshStatus.inFlight}
-                onClick={() => void action(ipc.refresh)}
-              >
-                {language === "zh" ? "重试刷新" : "Retry refresh"}
-              </button>
-            </div>
-          )}
-          <div className="section-heading">
-            <div>
-              <h2>
-                {language === "zh" ? "账户" : "Accounts"}{" "}
-                <span>{overview?.accounts.length ?? "—"}</span>
-              </h2>
-              <p>
-                {language === "zh"
-                  ? "把所有限制集中在一处"
-                  : "All your limits, in one place"}
-              </p>
-            </div>
-            <div className="section-status" role="status" aria-live="polite">
-              <span
-                className={
-                  refreshStatus?.inFlight ||
-                  lowCount === null ||
-                  !hasPercentage ||
-                  (lowCount === 0 && hasUnknownPercentage)
-                    ? "neutral-dot"
-                    : lowCount > 0
-                      ? "warning-dot"
-                      : "status-dot"
-                }
-              />{" "}
-              {refreshStatus?.inFlight
-                ? language === "zh"
-                  ? "正在刷新账户…"
-                  : "Refreshing accounts…"
-                : lowCount === null
-                  ? language === "zh"
-                    ? "等待数据"
-                    : "Awaiting data"
-                  : !hasPercentage
-                    ? language === "zh"
-                      ? "未报告百分比"
-                      : "No percentage reported"
-                    : lowCount > 0
-                      ? language === "zh"
-                        ? `${lowCount} 项需要关注`
-                        : `${lowCount} needs attention`
-                      : hasUnknownPercentage
-                        ? language === "zh"
-                          ? "部分百分比不可用"
-                          : "Some percentages unavailable"
-                        : language === "zh"
-                          ? "未报告低额度"
-                          : "No low limits reported"}
-            </div>
-          </div>
-          {!panel &&
-            (showConnect ? (
-              <ConnectProvider
-                provider={showConnect}
-                language={language}
-                onClose={() => {
-                  const trigger =
-                    showConnect === "deepseek"
-                      ? deepSeekTrigger
-                      : openRouterTrigger;
-                  setShowConnect(null);
-                  requestAnimationFrame(() => trigger.current?.focus());
-                }}
-                onConnected={load}
-              />
-            ) : (
-              <div className="connect-triggers">
-                <button
-                  ref={deepSeekTrigger}
-                  type="button"
-                  className="connect-trigger"
-                  onClick={() => setShowConnect("deepseek")}
-                >
-                  {language === "zh" ? "连接 DeepSeek" : "Connect DeepSeek"}
-                </button>
-                <button
-                  ref={openRouterTrigger}
-                  type="button"
-                  className="connect-trigger"
-                  onClick={() => setShowConnect("openrouter")}
-                >
-                  {language === "zh" ? "连接 OpenRouter" : "Connect OpenRouter"}
-                </button>
-              </div>
-            ))}
-          {error && error !== refreshStatus?.error?.message && (
-            <div className="error-notice" role="alert">
-              <CircleHelp size={17} />
-              <span>
-                {overview
-                  ? language === "zh"
-                    ? "正在显示之前的数据。"
-                    : "Showing previous data. "
-                  : ""}
-                {language === "zh"
-                  ? "无法更新账户："
-                  : "Could not update accounts: "}
-                {error}
-              </span>
-              <button
-                onClick={() =>
-                  void (refreshStatus?.stale ? action(ipc.refresh) : load())
-                }
-              >
-                {language === "zh" ? "重试" : "Try again"}
-              </button>
-            </div>
-          )}
-          {loading && !overview && (
-            <p className="loading" role="status">
-              {language === "zh" ? "正在加载账户…" : "Loading accounts…"}
-            </p>
-          )}
-          {overview && overview.accounts.length === 0 && !loading && !error && (
-            <div className="empty-state" role="status">
-              <div className="empty-state-mark" aria-hidden="true">
-                ◇
-              </div>
-              <strong>{t.emptyTitle}</strong>
-              <p>{t.emptyDescription}</p>
-              <button
-                className="empty-state-action"
-                onClick={() => void load()}
-              >
-                <RefreshCw size={14} />
-                {t.reloadDemo}
-              </button>
-            </div>
-          )}
-          {overview && overview.accounts.length > 0 && (
-            <div className="quota-controls">
-              <fieldset className="quota-view">
-                <legend className="sr-only">
-                  {language === "zh" ? "额度视图" : "Quota view"}
-                </legend>
-                {(["remaining", "used"] as const).map((view) => (
-                  <label key={view}>
-                    <input
-                      type="radio"
-                      name="quota-view"
-                      value={view}
-                      checked={quotaView === view}
-                      onChange={() => setQuotaView(view)}
-                    />
-                    <span>{view === "remaining" ? t.remaining : t.used}</span>
-                  </label>
-                ))}
-              </fieldset>
-              <label className="sort-control">
-                <span className="sr-only">
-                  {language === "zh" ? "账户排序" : "Sort accounts"}
-                </span>
-                <select
-                  aria-label={language === "zh" ? "账户排序" : "Sort accounts"}
-                  value={accountSort}
-                  onChange={(event) => {
-                    if (
-                      event.target.value === "default" ||
-                      event.target.value === "lowest"
-                    ) {
-                      setAccountSort(event.target.value);
-                    } else {
-                      setError(
-                        language === "zh"
-                          ? "不支持的排序选项"
-                          : "Unsupported sort option",
+    <>
+      <div className="stage">
+        <div className="app-window">
+          <IconRail
+            view={view === "account/detail" ? "overview" : view}
+            onViewChange={setView}
+            language={language}
+            onToast={pushToast}
+          />
+          <div className="workspace">
+            <TopBar
+              view={view === "account/detail" ? "overview" : view}
+              language={language}
+              detail={
+                view === "account/detail" && detailAccountId
+                  ? (() => {
+                      const account = overview?.accounts.find(
+                        (item) => item.accountId === detailAccountId,
                       );
+                      return account
+                        ? {
+                            name: account.providerName,
+                            alias: account.alias,
+                          }
+                        : undefined;
+                    })()
+                  : undefined
+              }
+              onBack={view === "connect" ? closeConnect : closeDetail}
+              theme={theme}
+              onToggleTheme={toggleTheme}
+              query={query}
+              onQueryChange={setQuery}
+              lowAlerts={lowAlerts}
+              onLocateAccount={locateAccount}
+              onRefresh={() => void action(ipc.refresh)}
+              refreshInFlight={refreshStatus?.inFlight ?? false}
+              hasDemo={hasDemo}
+              hasReal={hasReal}
+              onAddAccount={openConnect}
+            />
+            <main className="content">
+              <div className="content-scroll" ref={contentRef}>
+                {view === "account/detail" &&
+                  (detailAccountId ? (
+                    <AccountDetailPage
+                      accountId={detailAccountId}
+                      threshold={lowThreshold}
+                      language={language}
+                      view={quotaView}
+                      refreshStatus={refreshStatus}
+                      onRefresh={() => void action(refreshDetail)}
+                      onBack={closeDetail}
+                      onChanged={() => load()}
+                    />
+                  ) : null)}
+                {view === "overview" && overviewBody}
+                {view === "connect" && (
+                  <ConnectProvider
+                    language={language}
+                    onClose={closeConnect}
+                    onConnected={async () => {
+                      await load();
+                      setView("overview");
+                    }}
+                  />
+                )}
+                {view === "settings" && (
+                  <SettingsPage
+                    language={language}
+                    theme={theme}
+                    onThemeChange={(next) => saveSettings({ theme: next })}
+                    onLanguageChange={(next) =>
+                      saveSettings({ language: next })
                     }
-                  }}
-                >
-                  <option value="default">
-                    {language === "zh" ? "默认顺序" : "Default order"}
-                  </option>
-                  <option value="lowest">
-                    {language === "zh" ? "最低剩余" : "Lowest remaining"}
-                  </option>
-                </select>
-              </label>
-            </div>
-          )}
-          {accounts && (
-            <div className="cards">
-              {accounts.map(({ account }) => (
-                <ProviderCard
-                  key={account.accountId}
-                  account={account}
-                  view={quotaView}
-                  language={language}
-                  t={t}
-                  onRemoved={load}
-                />
-              ))}
-            </div>
-          )}
-          {!panel && (
-            <div className="footnote">
-              <ShieldCheck size={15} />{" "}
-              {hasReal
-                ? language === "zh"
-                  ? "已连接账户仅向官方 API 请求数据。"
-                  : "Connected accounts request data from the official API only."
-                : language === "zh"
-                  ? "此演示无需凭据或网络连接。"
-                  : "No credentials or network connection needed for this demo."}{" "}
-              <span>
-                {language === "zh"
-                  ? "为安心使用而设计。"
-                  : "Built for a little peace of mind."}
-              </span>
-            </div>
-          )}
+                    settingsSection={settingsSection}
+                    onSettingsSectionChange={setSettingsSection}
+                    lowThreshold={lowThreshold}
+                    onLowThresholdChange={(value) =>
+                      saveSettings({ lowThreshold: value })
+                    }
+                    refreshInterval={refreshInterval}
+                    onRefreshIntervalChange={(value) =>
+                      saveSettings({ refreshIntervalSecs: value })
+                    }
+                    notificationsEnabled={settings.notificationsEnabled}
+                    onNotificationsEnabledChange={(enabled) =>
+                      saveSettings({ notificationsEnabled: enabled })
+                    }
+                    quietHours={settings.quietHours}
+                    onQuietHoursChange={(enabled) =>
+                      saveSettings({ quietHours: enabled })
+                    }
+                    accounts={overview?.accounts ?? []}
+                    evidenceFor={evidenceFor}
+                    markClassFor={markClassFor}
+                    onOpenDetail={openDetail}
+                    onAddAccount={openConnect}
+                    onAccountsChanged={load}
+                    onToast={pushToast}
+                  />
+                )}
+              </div>
+            </main>
+          </div>
+          <div className="corner-detail" aria-hidden="true">
+            <ArrowDownRight size={14} />{" "}
+            {pick(copy.your_space_your_data, language)}
+          </div>
         </div>
-        {panel && (
-          <footer className="panel-footer">
-            <span>
-              <span className="status-dot" />{" "}
-              {hasReal
-                ? language === "zh"
-                  ? "已保存的账户"
-                  : "Saved accounts"
-                : language === "zh"
-                  ? "离线演示"
-                  : "Offline demo"}
-            </span>
-            <button
-              className="open-button"
-              onClick={() => void action(ipc.showDashboard)}
-            >
-              {language === "zh" ? "打开仪表盘" : "Open dashboard"}{" "}
-              <ArrowUpRight size={15} />
-            </button>
-          </footer>
-        )}
-      </main>
-      {!panel && (
-        <div className="corner-detail" aria-hidden="true">
-          <ArrowDownRight size={14} />{" "}
-          {language === "zh" ? "你的空间，你的数据" : "YOUR SPACE, YOUR DATA"}
-        </div>
-      )}
-    </div>
+      </div>
+      <Toast items={toasts} onDismiss={dismissToast} />
+    </>
   );
 }

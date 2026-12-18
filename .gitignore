@@ -23,3 +23,5 @@ secrets.json
 Thumbs.db
 .idea/
 .vscode/
+shots/
+.review-repro/

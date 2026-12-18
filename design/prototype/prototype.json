@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "title": "QuotaPrism Monitor · Ice-glass Ink 高保真交互原型",
+  "entry": "index.html",
+  "note": "Direct HTML prototype built without Shenhuo generated reference images (connector unavailable in session). Design approval is pending user review; reference/approval fields are intentionally not fabricated.",
+  "files": [
+    "css/styles.css",
+    "css/views.css",
+    "js/data.js",
+    "js/render.js",
+    "js/views-a.js",
+    "js/views-b.js",
+    "js/app.js"
+  ],
+  "pages": [
+    {
+      "id": "dashboard",
+      "terminal": "desktop",
+      "route": "index.html#/dashboard",
+      "viewport": { "width": 1440, "height": 900 },
+      "reference": null,
+      "approval": {
+        "status": "pending_user_review",
+        "note": "本轮无神火采用图；设计方向已由用户确认：冰蓝霜银 · 深墨黑、完整主流程、深色为主 + 浅色配套。"
+      }
+    },
+    {
+      "id": "account-detail",
+      "terminal": "desktop",
+      "route": "index.html#/account/atlas",
+      "viewport": { "width": 1440, "height": 900 },
+      "reference": null,
+      "approval": { "status": "pending_user_review", "note": "等待用户审阅" }
+    },
+    {
+      "id": "connect",
+      "terminal": "desktop",
+      "route": "index.html#/connect",
+      "viewport": { "width": 1440, "height": 900 },
+      "reference": null,
+      "approval": { "status": "pending_user_review", "note": "等待用户审阅" }
+    },
+    {
+      "id": "settings",
+      "terminal": "desktop",
+      "route": "index.html#/settings",
+      "viewport": { "width": 1440, "height": 900 },
+      "reference": null,
+      "approval": { "status": "pending_user_review", "note": "等待用户审阅" }
+    },
+    {
+      "id": "tray",
+      "terminal": "desktop",
+      "route": "index.html#/tray",
+      "viewport": { "width": 400, "height": 580 },
+      "reference": null,
+      "approval": { "status": "pending_user_review", "note": "等待用户审阅" }
+    },
+    {
+      "id": "states",
+      "terminal": "desktop",
+      "route": "index.html#/states",
+      "viewport": { "width": 1440, "height": 900 },
+      "reference": null,
+      "approval": { "status": "pending_user_review", "note": "等待用户审阅" }
+    }
+  ],
+  "transitions": [
+    { "id": "open-detail", "from": "dashboard", "to": "account-detail", "trigger": "点击账户卡片 / 详情入口", "result": "打开对应账户详情" },
+    { "id": "back-dashboard", "from": "account-detail", "to": "dashboard", "trigger": "顶部返回按钮", "result": "返回仪表盘" },
+    { "id": "open-connect", "from": "dashboard", "to": "connect", "trigger": "顶栏“连接账户”按钮 / 快捷操作 / 侧栏连接图标", "result": "打开连接账户页面" },
+    { "id": "connect-success", "from": "connect", "to": "dashboard", "trigger": "选择 Provider + 别名 + Key → 验证并连接", "result": "加载态 → 成功态 → 自动返回仪表盘，新增账户置顶并出现 Toast" },
+    { "id": "connect-error", "from": "connect", "to": "connect", "trigger": "空别名 / 空 Key / 含 expired 或 fail 的 Key 提交", "result": "内联错误提示，保留已输入内容，不新增账户" },
+    { "id": "open-settings", "from": "dashboard", "to": "settings", "trigger": "侧栏设置图标 / 快捷操作“设置”", "result": "打开设置页" },
+    { "id": "open-tray", "from": "dashboard", "to": "tray", "trigger": "侧栏托盘图标 / 快捷操作“托盘面板”", "result": "打开 400 × 580 托盘快捷面板视图" },
+    { "id": "tray-open-dashboard", "from": "tray", "to": "dashboard", "trigger": "托盘面板“打开仪表盘”按钮", "result": "返回仪表盘" },
+    { "id": "open-states", "from": "dashboard", "to": "states", "trigger": "原型导览条“状态”入口", "result": "打开状态与数据语义页" },
+    { "id": "view-toggle-sort", "from": "dashboard", "to": "dashboard", "trigger": "Hero 分段“已用” + 账户排序“最低剩余优先”", "result": "Hero 与卡片切换为已用视图，未知保持 —；账户按最低剩余排序" },
+    { "id": "search-filter", "from": "dashboard", "to": "dashboard", "trigger": "搜索 Popover 输入关键词 / 点击筛选芯片清除", "result": "账户卡片实时筛选与恢复，并显示可清除的筛选芯片" },
+    { "id": "detail-window", "from": "account-detail", "to": "account-detail", "trigger": "窗口标签（如每周窗口）", "result": "大数字、点阵与信息格切换到所选窗口" },
+    { "id": "detail-rename", "from": "account-detail", "to": "account-detail", "trigger": "重命名 → 弹窗输入 → 保存 / Enter", "result": "账户别名更新并显示 Toast；空别名被拒绝" },
+    { "id": "detail-remove", "from": "account-detail", "to": "dashboard", "trigger": "移除账户 → 确认弹窗 → 确认移除", "result": "账户被移除，返回仪表盘并出现 Toast；取消则保留" },
+    { "id": "modal-escape", "from": "account-detail", "to": "account-detail", "trigger": "Esc", "result": "关闭重命名 / 移除确认弹窗" },
+    { "id": "settings-threshold", "from": "settings", "to": "dashboard", "trigger": "通知分类调整预警阈值滑块 → 返回总览", "result": "总览预警状态与阈值文案同步，卡片偏低状态按阈值更新" },
+    { "id": "settings-theme-language", "from": "settings", "to": "settings", "trigger": "外观主题卡 / 常规语言选择", "result": "即时切换深浅主题或中英文界面" },
+    { "id": "tray-expand-pin", "from": "tray", "to": "tray", "trigger": "展开箭头 / 固定按钮 / 排序与视图切换", "result": "展开账户详情、显示“已固定”状态或重排列表" },
+    { "id": "states-retry", "from": "states", "to": "states", "trigger": "过期卡片“重试”按钮", "result": "过期提示条切换为刷新成功提示，旧数值保留" },
+    { "id": "theme-toggle", "from": "dashboard", "to": "dashboard", "trigger": "导览条主题切换按钮", "result": "深色 / 浅色主题即时切换" },
+    { "id": "language-toggle", "from": "dashboard", "to": "dashboard", "trigger": "导览条语言切换按钮（中 / EN）", "result": "界面文案即时切换语言" }
+  ]
+}

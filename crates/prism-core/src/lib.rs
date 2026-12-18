@@ -105,6 +105,32 @@ pub struct RefreshStatus {
     pub revision: u64,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize, TS, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AppSettings {
+    pub language: String,
+    pub theme: String,
+    pub refresh_interval_secs: u32,
+    pub low_threshold: u8,
+    pub notifications_enabled: bool,
+    pub quiet_hours: bool,
+    pub tray_hint_seen: bool,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            language: "zh".into(),
+            theme: "system".into(),
+            refresh_interval_secs: 300,
+            low_threshold: 15,
+            notifications_enabled: true,
+            quiet_hours: false,
+            tray_hint_seen: false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderSummary {
@@ -128,6 +154,21 @@ pub struct AccountSummary {
     pub credential_ref: Option<String>,
     pub enabled: bool,
     pub created_at: DateTime<Utc>,
+}
+
+/// Single-account read model for the detail page (R2-account-detail).
+///
+/// `summary` reuses `AccountSummary` verbatim — its `credentialRef` is the same
+/// non-sensitive reference `list_accounts` already exposes. `snapshot` is the
+/// latest stored quota snapshot (absent before the first successful refresh);
+/// `evidence` is the provider's evidence record. Nothing here carries a secret:
+/// no API key plaintext, `SecretValue`, or authorization headers.
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountDetail {
+    pub summary: AccountSummary,
+    pub snapshot: Option<QuotaSnapshot>,
+    pub evidence: Option<ProviderEvidence>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
@@ -234,8 +275,10 @@ pub fn typescript_definitions() -> String {
         Balance::decl(&config),
         BalanceKind::decl(&config),
         PublicError::decl(&config),
+        AppSettings::decl(&config),
         ProviderSummary::decl(&config),
         AccountSummary::decl(&config),
+        AccountDetail::decl(&config),
         AddAccountInput::decl(&config),
         UpdateAccountInput::decl(&config),
         ProviderMetadata::decl(&config),
@@ -273,5 +316,123 @@ mod tests {
         let generated =
             include_str!("../../../apps/desktop/src/generated/types.ts").replace("\r\n", "\n");
         assert_eq!(generated.trim_end(), expected.trim_end());
+    }
+
+    #[test]
+    fn account_detail_serialization_carries_no_secret_payload() {
+        let detail = AccountDetail {
+            summary: AccountSummary {
+                account_id: "account-aaaa1111".into(),
+                provider_id: "openrouter".into(),
+                provider_name: "OpenRouter".into(),
+                alias: "Personal".into(),
+                credential_ref: Some("cred-ref-1".into()),
+                enabled: true,
+                created_at: Utc::now(),
+            },
+            snapshot: Some(QuotaSnapshot {
+                observed_at: Utc::now(),
+                source: SourceKind::OfficialApi,
+                windows: vec![QuotaWindow {
+                    window_id: "key-limit".into(),
+                    label: "Key credit limit".into(),
+                    unit: Unit::Credit,
+                    period: Period::Fixed,
+                    used: Some("32".into()),
+                    remaining: Some("68".into()),
+                    limit: Some("100".into()),
+                    used_percent: Some(32.0),
+                    remaining_percent: Some(68.0),
+                    reset_at: None,
+                    next_recovery_at: None,
+                }],
+                balances: vec![Balance {
+                    amount: Some("24.50".into()),
+                    currency: "USD".into(),
+                    kind: Some(BalanceKind::Total),
+                }],
+                balance_sufficient: Some(true),
+            }),
+            evidence: Some(ProviderEvidence {
+                status: ProviderEvidenceStatus::Verified,
+                source_url: Some("https://openrouter.ai/docs/keys".into()),
+                evidence_note: "Official limits documentation".into(),
+                verified_at: Some("2026-12-01".into()),
+            }),
+        };
+        let value = serde_json::to_value(&detail).expect("serialize AccountDetail");
+        let object = value.as_object().expect("object payload");
+        let mut top_keys: Vec<&str> = object.keys().map(String::as_str).collect();
+        top_keys.sort_unstable();
+        assert_eq!(top_keys, ["evidence", "snapshot", "summary"]);
+
+        // the summary field set is exactly AccountSummary — credentialRef is the
+        // same non-sensitive reference list_accounts already exposes
+        let summary = object["summary"].as_object().expect("summary object");
+        let mut summary_keys: Vec<&str> = summary.keys().map(String::as_str).collect();
+        summary_keys.sort_unstable();
+        assert_eq!(
+            summary_keys,
+            [
+                "accountId",
+                "alias",
+                "createdAt",
+                "credentialRef",
+                "enabled",
+                "providerId",
+                "providerName"
+            ]
+        );
+        assert_eq!(summary["credentialRef"], serde_json::json!("cred-ref-1"));
+
+        // recursive key scan: sensitive payload names must not exist anywhere
+        fn collect_keys(value: &serde_json::Value, out: &mut Vec<String>) {
+            match value {
+                serde_json::Value::Object(map) => {
+                    for (key, nested) in map {
+                        out.push(key.clone());
+                        collect_keys(nested, out);
+                    }
+                }
+                serde_json::Value::Array(items) => {
+                    for item in items {
+                        collect_keys(item, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut keys = Vec::new();
+        collect_keys(&value, &mut keys);
+        for key in &keys {
+            let lowered = key.to_ascii_lowercase();
+            for forbidden in [
+                "secret",
+                "apikey",
+                "api_key",
+                "api-key",
+                "authorization",
+                "password",
+                "passwd",
+                "bearer",
+                "accesskey",
+                "access_key",
+            ] {
+                assert!(
+                    !lowered.contains(forbidden),
+                    "sensitive key name in AccountDetail payload: {key}"
+                );
+            }
+        }
+
+        // plaintext credential forms never appear; the reference string does
+        let text = serde_json::to_string(&value).expect("stringify payload");
+        assert!(text.contains("cred-ref-1"));
+        assert!(!text.contains("sk-"), "api key plaintext form leaked");
+        assert!(!text.contains("Bearer "), "authorization header leaked");
+        assert!(
+            !text.contains("synthetic-private-key"),
+            "key plaintext leaked"
+        );
     }
 }

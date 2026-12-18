@@ -9,6 +9,8 @@ chrono.workspace = true
 prism-core = { path = "../prism-core" }
 prism-providers = { path = "../prism-providers" }
 prism-security = { path = "../prism-security" }
+prism-scheduler = { path = "../prism-scheduler" }
+serde_json.workspace = true
 prism-storage = { path = "../prism-storage" }
 thiserror.workspace = true
 uuid.workspace = true

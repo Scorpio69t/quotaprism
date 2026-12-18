@@ -1,0 +1,208 @@
+{
+  "schema_version": 1,
+  "status": "partial",
+  "checked_at": "2026-12-15T13:10:00+08:00",
+  "notes": "Browser preview and interaction checks passed on Playwright (Chromium, http://127.0.0.1:4173/). 2026-12-15 taste pass: hierarchy/quieting rework (solidified cards, subdued glows, tighter radii, text source tags, dot-matrix focus hierarchy, window status bar, full-height settings layout). Re-tested this pass: dashboard/account-detail/connect/settings/states/tray at 1440x900 and 1080x760 in dark and light, horizontal overflow, sort toggle, remaining/used toggle, card-to-detail nav, theme toggle, settings section switch, console clean. Flow logic untouched this pass; other flows keep their previous passed results.",
+  "source_hashes": {
+    "index.html": "7b8effb452c3d4621929cbf52d630bc616134cee7f9aa33ce0c96f8ee0b923df",
+    "css/styles.css": "d2aa274c829f55ee1686db8266ee89eb60f2ab6c8c1824d8165f0029e1c1bf65",
+    "css/views.css": "31001fc52bc9af15cf484bcdc12958e661d29596db3e01714fb5ebdb35beb58f",
+    "js/data.js": "fc9cd1cb22b1b533bd934101a8e1b70e27660e76844ac01b7d66eb087b96d082",
+    "js/render.js": "bcca882407adb44b5effa980cb3e54c968664c9ed847ee470f5658c917fdb776",
+    "js/views-a.js": "d112d4b5f581572bf7611c4bc980dd32e80939a216ca0b1aa3fb948988263ea0",
+    "js/views-b.js": "74acc463aafec5d018bf78b1a72631c1a5a78a51d1fa09250b45c0961a793a41",
+    "js/app.js": "e4e664db6c52bc66357201ec5eb3ebecda6b9bda71ec41187dde399773c3e56f"
+  },
+  "preview_url": "http://127.0.0.1:4173/",
+  "pages": [
+    {
+      "page_id": "dashboard",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "screenshot": "preview/dashboard-dark.png",
+      "result": "passed",
+      "notes": "深色总览一屏完整显示 Hero、4 张账户卡与右列三张卡片；控制台无错误。浅色与英文截图另存于 dashboard-light.png / preview 目录；1080×760 起始窗口下保持双列布局、无横向溢出（dashboard-1080-dark.png）。"
+    },
+    {
+      "page_id": "account-detail",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "screenshot": "preview/detail-atlas-dark.png",
+      "result": "passed",
+      "notes": "Atlas Code 详情含窗口切换、点阵计量、三格元信息、窗口明细与右侧来源/操作卡；DeepSeek 余额详情截图见 detail-deepseek-dark.png；Orbit 未知态大数字显示 —。"
+    },
+    {
+      "page_id": "connect",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "screenshot": "preview/connect-dark.png",
+      "result": "passed",
+      "notes": "Provider 卡片、已选 DeepSeek 表单、安全说明与隐私提示完整可见，提交按钮位于首屏内；错误提示与成功态另行交互验证。"
+    },
+    {
+      "page_id": "settings",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "screenshot": "preview/settings-dark.png",
+      "result": "passed",
+      "notes": "通知分类深色截图；外观浅色主题卡截图见 settings-appearance-light.png；常规、账户、数据与隐私、关于分类均渲染通过。"
+    },
+    {
+      "page_id": "tray",
+      "viewport": {
+        "width": 400,
+        "height": 580
+      },
+      "screenshot": "preview/tray-dark.png",
+      "result": "passed",
+      "notes": "托盘面板实测 400×580；深色与浅色（tray-light.png）均正常，列表可滚动，注释区在大视口显示。"
+    },
+    {
+      "page_id": "states",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "screenshot": "preview/states-dark.png",
+      "result": "passed",
+      "notes": "加载骨架、空态、过期、认证失败、数据语义与徽标六块状态瓦片渲染正常；过期重试可切换为刷新成功。"
+    }
+  ],
+  "flows": [
+    {
+      "transition_id": "open-detail",
+      "result": "passed",
+      "notes": "真实点击 Atlas Code 卡片，hash 变为 #/account/atlas 并渲染详情。"
+    },
+    {
+      "transition_id": "back-dashboard",
+      "result": "passed",
+      "notes": "点击返回按钮回到 #/dashboard。"
+    },
+    {
+      "transition_id": "open-connect",
+      "result": "passed",
+      "notes": "点击顶栏“连接账户”进入 #/connect；快捷操作与侧栏同为 hash 链接。"
+    },
+    {
+      "transition_id": "connect-success",
+      "result": "passed",
+      "notes": "DeepSeek 与 OpenRouter 各验证一次：提交后按钮进入加载态，约 850ms 出现成功态，随后自动返回总览，新账户置顶并出现 Toast。"
+    },
+    {
+      "transition_id": "connect-error",
+      "result": "passed",
+      "notes": "空别名提示“账户别名需为 1–100 个字符”；仅填别名提示 Key 不能为空；OpenRouter 使用含 expired 的 Key 提示“OpenRouter 拒绝了此密钥”，输入均保留；预览失败按钮也通过。"
+    },
+    {
+      "transition_id": "open-settings",
+      "result": "passed",
+      "notes": "点击快捷操作“设置”进入 #/settings；侧栏图标与导览条同路由。"
+    },
+    {
+      "transition_id": "open-tray",
+      "result": "passed",
+      "notes": "点击快捷操作“托盘面板”进入 #/tray，面板尺寸 400×580。"
+    },
+    {
+      "transition_id": "tray-open-dashboard",
+      "result": "passed",
+      "notes": "点击托盘底部“打开仪表盘”返回 #/dashboard。"
+    },
+    {
+      "transition_id": "open-states",
+      "result": "passed",
+      "notes": "导览条“状态”链接进入 #/states；截图为深色状态页。"
+    },
+    {
+      "transition_id": "view-toggle-sort",
+      "result": "passed",
+      "notes": "切换“已用”后 Hero 显示 88%，点阵值为 88% / 32% / — / —；切回剩余并按最低剩余排序后顺序为 Nova Studio → Atlas Code → Orbit API → DeepSeek（后两者无剩余百分比）。"
+    },
+    {
+      "transition_id": "search-filter",
+      "result": "passed",
+      "notes": "搜索输入 deep 时仅剩 DeepSeek 卡片；输入 nova 显示筛选芯片“nova”，点击芯片恢复 4 张卡片。"
+    },
+    {
+      "transition_id": "detail-window",
+      "result": "passed",
+      "notes": "Atlas 详情切换到每周窗口，大数字变为 45%，剩余 45%，已用/重置等元信息与“未报告”语义一致。"
+    },
+    {
+      "transition_id": "detail-rename",
+      "result": "passed",
+      "notes": "弹窗输入“工作区 A”保存后详情副标题别名更新，弹窗关闭。"
+    },
+    {
+      "transition_id": "detail-remove",
+      "result": "passed",
+      "notes": "取消关闭弹窗保持原状；确认后返回 #/dashboard，Atlas 卡片消失并出现“已移除 Atlas Code · 工作区 A（演示）”Toast。"
+    },
+    {
+      "transition_id": "modal-escape",
+      "result": "passed",
+      "notes": "打开重命名弹窗后按 Esc 关闭，hash 保持 #/account/atlas。"
+    },
+    {
+      "transition_id": "settings-threshold",
+      "result": "passed",
+      "notes": "阈值滑块输入/变更事件更新数值徽标与状态；阈值 40% 时 Hero 芯片显示“低于 40% 预警线”。"
+    },
+    {
+      "transition_id": "settings-theme-language",
+      "result": "passed",
+      "notes": "外观浅色卡切换 data-theme=light；常规语言选择 English 后顶栏标题变为 Settings；均已截图。"
+    },
+    {
+      "transition_id": "tray-expand-pin",
+      "result": "passed",
+      "notes": "展开 Nova 显示来源/更新时间/刷新周期/详情链接；固定按钮 aria-pressed=true 并显示“已固定”；最低剩余排序与已用切换数值正确。"
+    },
+    {
+      "transition_id": "states-retry",
+      "result": "passed",
+      "notes": "点击过期卡片“重试”后提示条变为“刷新成功 · 已恢复最新快照”，并出现 Toast。"
+    },
+    {
+      "transition_id": "theme-toggle",
+      "result": "passed",
+      "notes": "导览条主题按钮在深色/浅色间切换，总览截图成对保存；控制台无错误。"
+    },
+    {
+      "transition_id": "language-toggle",
+      "result": "passed",
+      "notes": "导览条语言按钮切换中/EN，英文总览渲染并检查无横向溢出；修正了单数账户文案。"
+    }
+  ],
+  "additional_screenshots": [
+    "preview/dashboard-light.png",
+    "preview/dashboard-1080-dark.png",
+    "preview/detail-deepseek-dark.png",
+    "preview/settings-appearance-light.png",
+    "preview/tray-light.png"
+  ],
+  "checks": [
+    "1440×900 与 1080×760 下，dark/light × dashboard/account-detail/connect/settings/tray/states 全部无横向溢出（document 与 .main-scroll）。",
+    "托盘面板实测尺寸 400×580；1080×760 下托盘注释区隐藏、面板居中。",
+    "最终版本控制台无错误、无外部资源请求。",
+    "Esc 关闭 Popover 与 Modal、Enter 保存重命名、筛选芯片清除均通过。",
+    "品味优化轮：双主题 × 双视口截图复核（preview/ 全部重生成）；排序、剩余/已用切换、卡片跳详情、主题切换、设置分类切换重测通过；控制台 0 错误。",
+    "亮度校正轮：按用户反馈将深色主题表面与全部发光压暗一档（保持文字对比与层级），preview/ 截图重生成；1440×900 深色仪表盘复核通过。"
+  ],
+  "limitations": [
+    "神火设计师连接器在当前会话不可用：未生成神火参考图，未执行采用图、整组确认与 prototype.py check/pack；design approval 仍为 pending_user_review，reference/approval 字段未伪造。",
+    "全部数据为虚构演示数据；连接成功/失败、刷新、删除、阈值、主题、语言仅在浏览器内存生效，不发起真实网络请求或凭据库/SQLite 操作。",
+    "file:// 协议因宿主 Playwright 限制未验证；预览通过 http://127.0.0.1:4173/ 完成。",
+    "未验证真实 Tauri WebView、系统托盘、多 DPI、屏幕阅读器与最小 800×600 视口；1080×760 下部分页面需纵向滚动。",
+    "英文副本仅对总览做了完整截图校验，其余页面以关键文案与无溢出检查为准。"
+  ]
+}

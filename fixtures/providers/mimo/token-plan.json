@@ -1,0 +1,15 @@
+{
+  "object": "token_plan",
+  "plan_code": "mimo-example-monthly",
+  "period": {
+    "start_at": "2026-12-01 00:00:00",
+    "end_at": "2027-01-01 00:00:00"
+  },
+  "quota": {
+    "total_credits": 1000,
+    "used_credits": 250,
+    "remaining_credits": 750
+  },
+  "auto_renew": true,
+  "claw_enabled": false
+}

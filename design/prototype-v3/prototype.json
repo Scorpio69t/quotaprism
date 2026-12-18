@@ -1,0 +1,203 @@
+{
+  "schema_version": 1,
+  "title": "QuotaPrism Monitor · Electron Blue 高保真交互原型 v3",
+  "entry": "index.html",
+  "note": "Third redesign (2026-12-15). OLED near-black shell with a single electric-blue focal card, dot-matrix window chart, single-line account rows, narrow icon rail, glass vault card. Dark-first with light companion. Palette settled after three accent passes (rose rejected, electric cyan rejected, lavender chosen at the user's suggestion): electric-blue hero + lavender accent, semantic green/amber/slate distribution bar. Layout unchanged. GSAP 3.15.1 vendored locally. Same domain model and flows as v1/v2. Design approval pending user review.",
+  "reference": {
+    "kind": "user_supplied_image",
+    "description": "Dark fintech dashboard: pure-black shell, one saturated rose hero card with dot-matrix bar chart, neutral charcoal cards, right column with segmented distribution bar + legend rows, quick-action pills, bottom-right glass card with four circular buttons, narrow icon rail, round icon buttons, white pill primary button.",
+    "adaptations": [
+      "near-black #050506 shell instead of pure #000",
+      "single accent; other hues limited to status semantics and steel-blue meters",
+      "glow limited to hero edge and lit data dots (no neon text)",
+      "the reference's rose/magenta accent was rejected by the user; the electric-cyan accent was rejected too (\"only the cyan I dislike\"); settled on an electric-blue hero with lavender (淡紫) accents and a semantic green/amber/slate distribution bar"
+    ]
+  },
+  "files": [
+    "css/app.css",
+    "js/data.js",
+    "js/animate.js",
+    "js/views.js",
+    "js/app.js",
+    "vendor/gsap.min.js"
+  ],
+  "pages": [
+    {
+      "id": "dashboard",
+      "terminal": "desktop",
+      "route": "index.html#/dashboard",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "also_viewport": [
+        {
+          "width": 1080,
+          "height": 760
+        },
+        {
+          "width": 800,
+          "height": 600
+        }
+      ],
+      "reference": null,
+      "approval": {
+        "status": "pending_user_review",
+        "note": "OLED 黑 + 玫红焦点卡方向"
+      }
+    },
+    {
+      "id": "account-detail",
+      "terminal": "desktop",
+      "route": "index.html#/account/atlas",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "reference": null,
+      "approval": {
+        "status": "pending_user_review",
+        "note": "等待用户审阅"
+      }
+    },
+    {
+      "id": "connect",
+      "terminal": "desktop",
+      "route": "index.html#/connect/deepseek",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "reference": null,
+      "approval": {
+        "status": "pending_user_review",
+        "note": "等待用户审阅"
+      }
+    },
+    {
+      "id": "settings",
+      "terminal": "desktop",
+      "route": "index.html#/settings",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "reference": null,
+      "approval": {
+        "status": "pending_user_review",
+        "note": "等待用户审阅"
+      }
+    },
+    {
+      "id": "tray",
+      "terminal": "desktop",
+      "route": "index.html#/tray",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "panel_size": {
+        "width": 400,
+        "height": 580
+      },
+      "reference": null,
+      "approval": {
+        "status": "pending_user_review",
+        "note": "等待用户审阅"
+      }
+    },
+    {
+      "id": "states",
+      "terminal": "desktop",
+      "route": "index.html#/states",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "reference": null,
+      "approval": {
+        "status": "pending_user_review",
+        "note": "等待用户审阅"
+      }
+    }
+  ],
+  "transitions": [
+    {
+      "id": "open-detail",
+      "from": "dashboard",
+      "to": "account-detail",
+      "trigger": "点击账户行",
+      "result": "进入账户详情页"
+    },
+    {
+      "id": "detail-back",
+      "from": "account-detail",
+      "to": "dashboard",
+      "trigger": "顶栏返回按钮",
+      "result": "返回仪表盘"
+    },
+    {
+      "id": "open-connect",
+      "from": "dashboard",
+      "to": "connect",
+      "trigger": "顶栏「连接账户」/ 图标栏 / 快捷操作 / 保险库「+」",
+      "result": "进入连接账户流程"
+    },
+    {
+      "id": "connect-success",
+      "from": "connect",
+      "to": "dashboard",
+      "trigger": "填写别名与非空 Key 提交",
+      "result": "验证成功 → 自动返回总览并新增账户 + Toast"
+    },
+    {
+      "id": "connect-error",
+      "from": "connect",
+      "to": "connect",
+      "trigger": "Key 含 expired / fail 或空字段提交",
+      "result": "内联错误横幅，保留已输入值"
+    },
+    {
+      "id": "open-settings",
+      "from": "dashboard",
+      "to": "settings",
+      "trigger": "图标栏设置 / 快捷操作 / 保险库设置按钮",
+      "result": "进入设置"
+    },
+    {
+      "id": "open-tray",
+      "from": "dashboard",
+      "to": "tray",
+      "trigger": "图标栏托盘面板 / 快捷操作",
+      "result": "进入托盘快捷面板视图"
+    },
+    {
+      "id": "tray-dashboard",
+      "from": "tray",
+      "to": "dashboard",
+      "trigger": "打开仪表盘主按钮",
+      "result": "返回仪表盘"
+    },
+    {
+      "id": "detail-remove",
+      "from": "account-detail",
+      "to": "dashboard",
+      "trigger": "移除账户 → 确认弹窗 → 确认移除",
+      "result": "账户移除 + 返回总览 + Toast"
+    },
+    {
+      "id": "detail-rename",
+      "from": "account-detail",
+      "to": "account-detail",
+      "trigger": "重命名 → 弹窗输入 → 保存",
+      "result": "别名更新"
+    },
+    {
+      "id": "open-states",
+      "from": "any",
+      "to": "states",
+      "trigger": "原型导览条「状态」入口",
+      "result": "进入状态与数据语义页"
+    }
+  ]
+}

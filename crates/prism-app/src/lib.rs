@@ -1,11 +1,14 @@
-use chrono::Utc;
+use chrono::{Duration, Utc};
 use prism_core::{
-    AccountSummary, AddAccountInput, Overview, ProviderSummary, PublicError, RefreshStatus,
-    SourceKind, UpdateAccountInput,
+    AccountDetail, AccountSummary, AddAccountInput, AppSettings, Overview, ProviderSummary,
+    PublicError, RefreshStatus, SourceKind, UpdateAccountInput,
 };
 use prism_providers::{
-    CredentialedQuotaProvider, DeepSeekProvider, OpenRouterProvider, ProviderRegistry,
+    CredentialedQuotaProvider, DeepSeekProvider, GlmCodingProvider, KimiCodeProvider,
+    KimiOpenPlatformProvider, MimoBalanceProvider, MimoTokenPlanProvider, MiniMaxProvider,
+    OpenRouterProvider, ProviderRegistry, Region,
 };
+use prism_scheduler::{RefreshControl, RefreshError, RefreshErrorKind, RefreshScheduler};
 use prism_security::{SecretError, SecretRef, SecretStore, SecretValue};
 use prism_storage::{SqliteStore, StorageError, StoredAccount};
 use std::collections::HashMap;
@@ -141,12 +144,17 @@ pub struct AccountService {
     secrets: Arc<dyn SecretStore>,
     cache: OverviewCache,
     refresh_gate: Mutex<()>,
+    scheduler: Arc<RefreshScheduler>,
 }
 
 impl AccountService {
     pub fn open(path: &Path, secrets: Arc<dyn SecretStore>) -> Result<Self, PublicError> {
         let store = SqliteStore::open(path).map_err(storage_public_error)?;
-        Self::with_default_providers(store, secrets)
+        let service = Self::with_default_providers(store, secrets)?;
+        // Demo accounts are a session-only preview. Older builds seeded them
+        // on startup; drop those leftovers so real installs start clean.
+        service.purge_demo_accounts()?;
+        Ok(service)
     }
 
     pub fn open_in_memory(secrets: Arc<dyn SecretStore>) -> Result<Self, PublicError> {
@@ -161,6 +169,16 @@ impl AccountService {
         let providers: Vec<Arc<dyn CredentialedQuotaProvider>> = vec![
             Arc::new(OpenRouterProvider::new()?),
             Arc::new(DeepSeekProvider::new()?),
+            Arc::new(MimoBalanceProvider::new()?),
+            Arc::new(MimoTokenPlanProvider::new()?),
+            Arc::new(MiniMaxProvider::new(Region::Cn)?),
+            Arc::new(MiniMaxProvider::new(Region::Global)?),
+            Arc::new(KimiCodeProvider::new(Region::Cn)?),
+            Arc::new(KimiCodeProvider::new(Region::Global)?),
+            Arc::new(KimiOpenPlatformProvider::new(Region::Cn)?),
+            Arc::new(KimiOpenPlatformProvider::new(Region::Global)?),
+            Arc::new(GlmCodingProvider::new(Region::Cn)?),
+            Arc::new(GlmCodingProvider::new(Region::Global)?),
         ];
         Ok(Self::with_providers(store, secrets, providers))
     }
@@ -176,6 +194,7 @@ impl AccountService {
             secrets,
             cache: OverviewCache::default(),
             refresh_gate: Mutex::new(()),
+            scheduler: Arc::new(RefreshScheduler::system()),
         }
     }
 
@@ -190,6 +209,32 @@ impl AccountService {
 
     pub fn list_providers(&self) -> Vec<ProviderSummary> {
         self.providers.summaries()
+    }
+
+    pub fn settings(&self) -> AppSettings {
+        let Ok(store) = self.store.lock() else {
+            return AppSettings::default();
+        };
+        match store.load_setting(SETTINGS_KEY) {
+            Ok(Some(json)) => serde_json::from_str::<AppSettings>(&json)
+                .ok()
+                .filter(|settings| validate_settings(settings).is_ok())
+                .unwrap_or_default(),
+            _ => AppSettings::default(),
+        }
+    }
+
+    pub fn update_settings(&self, settings: AppSettings) -> Result<AppSettings, PublicError> {
+        validate_settings(&settings)?;
+        let json = serde_json::to_string(&settings).map_err(|_| PublicError {
+            code: "settings_storage_error".into(),
+            message: "Settings could not be serialized".into(),
+        })?;
+        let store = self.store.lock().map_err(lock_error)?;
+        store
+            .save_setting(SETTINGS_KEY, &json)
+            .map_err(storage_public_error)?;
+        Ok(settings)
     }
 
     pub fn list_accounts(&self) -> Result<Vec<AccountSummary>, PublicError> {
@@ -236,22 +281,6 @@ impl AccountService {
         let store = self.store.lock().map_err(lock_error)?;
         store.save_account(&account).map_err(storage_public_error)?;
         Ok(to_account_summary(account))
-    }
-
-    pub fn connect_openrouter(
-        &self,
-        alias: String,
-        api_key: String,
-    ) -> Result<AccountSummary, PublicError> {
-        self.connect_credentialed("openrouter", alias, api_key)
-    }
-
-    pub fn connect_deepseek(
-        &self,
-        alias: String,
-        api_key: String,
-    ) -> Result<AccountSummary, PublicError> {
-        self.connect_credentialed("deepseek", alias, api_key)
     }
 
     pub fn connect_credentialed(
@@ -352,6 +381,37 @@ impl AccountService {
             .ok_or_else(|| account_not_found(account_id))
     }
 
+    /// Single-account read model for the detail page (R2-account-detail).
+    ///
+    /// Returns `account_not_found` when the id is unknown. The summary is the
+    /// same `AccountSummary` `list_accounts` exposes (credentialRef is a
+    /// non-sensitive reference); the snapshot is whatever is stored — `None`
+    /// before the first successful refresh — and the evidence comes from the
+    /// provider registry by provider id. No secret material is involved.
+    pub fn get_account(&self, account_id: &str) -> Result<AccountDetail, PublicError> {
+        let store = self.store.lock().map_err(lock_error)?;
+        let stored = store
+            .get_stored_account(account_id)
+            .map_err(storage_public_error)?
+            .ok_or_else(|| account_not_found(account_id))?;
+        let snapshot = store
+            .get_account(account_id)
+            .map_err(storage_public_error)?
+            .map(|account| account.snapshot);
+        drop(store);
+        let evidence = self
+            .providers
+            .summaries()
+            .into_iter()
+            .find(|provider| provider.id == stored.provider_id)
+            .map(|provider| provider.evidence);
+        Ok(AccountDetail {
+            summary: to_account_summary(stored),
+            snapshot,
+            evidence,
+        })
+    }
+
     pub fn remove_account(&self, account_id: &str) -> Result<bool, PublicError> {
         let store = self.store.lock().map_err(lock_error)?;
         let account = store
@@ -399,8 +459,37 @@ impl AccountService {
         Ok(())
     }
 
-    fn collect_overview(&self) -> Result<Overview, PublicError> {
+    fn purge_demo_accounts(&self) -> Result<(), PublicError> {
+        let store = self.store.lock().map_err(lock_error)?;
+        let demo_ids: Vec<String> = store
+            .list_stored_accounts()
+            .map_err(storage_public_error)?
+            .into_iter()
+            .filter(|account| account.provider_id == "demo")
+            .map(|account| account.account_id)
+            .collect();
+        for account_id in demo_ids {
+            store
+                .delete_account(&account_id)
+                .map_err(storage_public_error)?;
+        }
+        Ok(())
+    }
+
+    /// Explicit opt-in for the offline demo fixtures. Real installs stay empty
+    /// until the user asks for demo data; nothing is seeded implicitly.
+    pub fn load_demo(&self) -> Result<Overview, PublicError> {
         self.seed_demo()?;
+        self.get_overview()
+    }
+
+    /// Remove every demo fixture account (and its snapshot) on request.
+    pub fn remove_demo(&self) -> Result<Overview, PublicError> {
+        self.purge_demo_accounts()?;
+        self.get_overview()
+    }
+
+    fn collect_overview(&self) -> Result<Overview, PublicError> {
         let store = self.store.lock().map_err(lock_error)?;
         let stored = store.list_stored_accounts().map_err(storage_public_error)?;
         let mut accounts = Vec::new();
@@ -412,9 +501,12 @@ impl AccountService {
                 accounts.push(snapshot);
             }
         }
-        let demo = accounts
-            .iter()
-            .all(|account| matches!(account.snapshot.source, SourceKind::Demo));
+        // Unknown is not zero: an empty overview is not "all demo" (vacuous
+        // all() would have returned true and mislabelled a fresh install).
+        let demo = !accounts.is_empty()
+            && accounts
+                .iter()
+                .all(|account| matches!(account.snapshot.source, SourceKind::Demo));
         Ok(Overview { demo, accounts })
     }
 
@@ -458,8 +550,57 @@ impl AccountService {
         result
     }
 
+    pub fn refresh_account(&self, account_id: &str) -> Result<Overview, PublicError> {
+        self.refresh_account_with_status(account_id, |_| Ok(()))
+    }
+
+    pub fn refresh_account_with_status(
+        &self,
+        account_id: &str,
+        on_started: impl FnOnce(&RefreshStatus) -> Result<(), PublicError>,
+    ) -> Result<Overview, PublicError> {
+        let _guard = match self.refresh_gate.try_lock() {
+            Ok(guard) => guard,
+            Err(TryLockError::WouldBlock) => {
+                return Err(PublicError {
+                    code: "refresh_in_progress".into(),
+                    message: "A refresh is already in progress".into(),
+                })
+            }
+            Err(TryLockError::Poisoned(error)) => return Err(lock_error(error)),
+        };
+        self.cache.begin_refresh();
+        let result =
+            on_started(&self.cache.status()).and_then(|()| self.refresh_account_inner(account_id));
+        match &result {
+            Ok(overview) => self.cache.record_success(overview.clone()),
+            Err(error) => self.cache.record_failure(error.clone()),
+        }
+        result
+    }
+
+    fn refresh_account_inner(&self, account_id: &str) -> Result<Overview, PublicError> {
+        let account = self
+            .store
+            .lock()
+            .map_err(lock_error)?
+            .list_stored_accounts()
+            .map_err(storage_public_error)?
+            .into_iter()
+            .find(|account| account.account_id == account_id)
+            .ok_or_else(|| account_not_found(account_id))?;
+        if account.provider_id != "demo" && account.enabled {
+            if let Err(mut error) = self.refresh_with_scheduler(&account) {
+                error.message = format!("{}: {}", account.alias, error.message);
+                return Err(error);
+            }
+        }
+        let overview = self.collect_overview()?;
+        self.cache.remember_snapshot(overview.clone());
+        Ok(overview)
+    }
+
     fn refresh_accounts_inner(&self) -> Result<Overview, PublicError> {
-        self.seed_demo()?;
         let accounts = self
             .store
             .lock()
@@ -471,7 +612,7 @@ impl AccountService {
             .into_iter()
             .filter(|account| account.enabled && account.provider_id != "demo")
         {
-            if let Err(mut error) = self.refresh_one(&account) {
+            if let Err(mut error) = self.refresh_with_scheduler(&account) {
                 error.message = format!("{}: {}", account.alias, error.message);
                 if first_error.is_none() {
                     first_error = Some(error);
@@ -483,6 +624,26 @@ impl AccountService {
         match first_error {
             Some(error) => Err(error),
             None => Ok(overview),
+        }
+    }
+
+    fn refresh_with_scheduler(&self, account: &StoredAccount) -> Result<(), PublicError> {
+        let control = RefreshControl::default();
+        let outcome = self.scheduler.refresh(&account.account_id, &control, || {
+            self.refresh_one(account)
+                .map_err(scheduler_error_from_public)
+        });
+        match outcome.error {
+            None => Ok(()),
+            Some(error)
+                if matches!(
+                    error.kind,
+                    RefreshErrorKind::Skipped | RefreshErrorKind::Cancelled
+                ) =>
+            {
+                Ok(())
+            }
+            Some(error) => Err(public_error_from_refresh_error(error)),
         }
     }
 
@@ -534,6 +695,66 @@ fn to_account_summary(account: StoredAccount) -> AccountSummary {
         credential_ref: account.credential_ref,
         enabled: account.enabled,
         created_at: account.created_at,
+    }
+}
+
+const SETTINGS_KEY: &str = "app_settings";
+
+fn validate_settings(settings: &AppSettings) -> Result<(), PublicError> {
+    let invalid = || PublicError {
+        code: "invalid_settings".into(),
+        message: "Settings values are out of range".into(),
+    };
+    if !matches!(settings.language.as_str(), "zh" | "en") {
+        return Err(invalid());
+    }
+    if !matches!(settings.theme.as_str(), "system" | "light" | "dark") {
+        return Err(invalid());
+    }
+    if !matches!(settings.refresh_interval_secs, 0 | 60 | 300 | 900) {
+        return Err(invalid());
+    }
+    if !(1..=100).contains(&settings.low_threshold) {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+fn scheduler_error_from_public(error: PublicError) -> RefreshError {
+    let message = error.message;
+    match error.code.as_str() {
+        "auth_required" => RefreshError::auth(message),
+        "permission_denied" => RefreshError::permission(message),
+        "rate_limited" => RefreshError::rate_limit(Duration::minutes(1), message),
+        "network_error" => RefreshError::network(message),
+        "timeout" => RefreshError::timeout(message),
+        "invalid_provider_response" => RefreshError::schema(message),
+        "provider_not_found" => RefreshError::unsupported(message),
+        "storage_error"
+        | "secret_store_error"
+        | "credential_missing"
+        | "invalid_secret_reference" => RefreshError::storage(message),
+        _ => RefreshError::unknown(message),
+    }
+}
+
+fn public_error_from_refresh_error(error: RefreshError) -> PublicError {
+    let code = match error.kind {
+        RefreshErrorKind::Auth => "auth_required",
+        RefreshErrorKind::Permission => "permission_denied",
+        RefreshErrorKind::RateLimit => "rate_limited",
+        RefreshErrorKind::Network => "network_error",
+        RefreshErrorKind::Timeout => "timeout",
+        RefreshErrorKind::Schema => "invalid_provider_response",
+        RefreshErrorKind::Unsupported => "unsupported",
+        RefreshErrorKind::Storage => "storage_error",
+        RefreshErrorKind::Cancelled => "cancelled",
+        RefreshErrorKind::Skipped => "refresh_skipped",
+        RefreshErrorKind::Unknown => "provider_error",
+    };
+    PublicError {
+        code: code.into(),
+        message: error.message,
     }
 }
 
@@ -693,7 +914,11 @@ mod tests {
             provider.clone(),
         );
         let account = service
-            .connect_openrouter("Personal".into(), "synthetic-private-key".into())
+            .connect_credentialed(
+                "openrouter",
+                "Personal".into(),
+                "synthetic-private-key".into(),
+            )
             .unwrap();
         assert_eq!(
             remaining(&service.get_overview().unwrap(), &account.account_id),
@@ -792,10 +1017,15 @@ mod tests {
             ],
         );
         let deepseek = service
-            .connect_deepseek("DeepSeek account".into(), "synthetic-deepseek-key".into())
+            .connect_credentialed(
+                "deepseek",
+                "DeepSeek account".into(),
+                "synthetic-deepseek-key".into(),
+            )
             .unwrap();
         let openrouter = service
-            .connect_openrouter(
+            .connect_credentialed(
+                "openrouter",
                 "OpenRouter account".into(),
                 "synthetic-openrouter-key".into(),
             )
@@ -835,7 +1065,7 @@ mod tests {
         ]));
         let service = test_service(Arc::new(MockSecretStore::new()), provider);
         let account = service
-            .connect_openrouter("Personal".into(), "synthetic-key".into())
+            .connect_credentialed("openrouter", "Personal".into(), "synthetic-key".into())
             .unwrap();
         service.get_overview().unwrap();
         assert_eq!(
@@ -866,10 +1096,10 @@ mod tests {
         ]));
         let service = test_service(Arc::new(MockSecretStore::new()), provider);
         let first = service
-            .connect_openrouter("First".into(), "synthetic-key-1".into())
+            .connect_credentialed("openrouter", "First".into(), "synthetic-key-1".into())
             .unwrap();
         let second = service
-            .connect_openrouter("Second".into(), "synthetic-key-2".into())
+            .connect_credentialed("openrouter", "Second".into(), "synthetic-key-2".into())
             .unwrap();
         service.get_overview().unwrap();
         assert_eq!(
@@ -907,14 +1137,14 @@ mod tests {
         let service = test_service(Arc::new(UnavailableStore), provider);
         assert_eq!(
             service
-                .connect_openrouter("Personal".into(), "synthetic-key".into())
+                .connect_credentialed("openrouter", "Personal".into(), "synthetic-key".into())
                 .unwrap_err()
                 .code,
             "auth_required"
         );
         assert_eq!(
             service
-                .connect_openrouter("Personal".into(), "synthetic-key".into())
+                .connect_credentialed("openrouter", "Personal".into(), "synthetic-key".into())
                 .unwrap_err()
                 .code,
             "secret_store_error"
@@ -956,7 +1186,7 @@ mod tests {
         });
         let service = Arc::new(test_service(Arc::new(MockSecretStore::new()), provider));
         let account = service
-            .connect_openrouter("Personal".into(), "synthetic-key".into())
+            .connect_credentialed("openrouter", "Personal".into(), "synthetic-key".into())
             .unwrap();
         let worker_service = service.clone();
         let (status_tx, status_rx) = mpsc::channel();
@@ -1027,24 +1257,113 @@ mod tests {
     }
 
     #[test]
-    fn demo_registry_and_refresh_seed_persistent_demo_accounts() {
+    fn demo_is_explicit_opt_in_and_never_auto_seeded() {
         let secrets = Arc::new(MockSecretStore::new());
         let service = AccountService::open_in_memory(secrets).unwrap();
         let providers = service.list_providers();
-        assert_eq!(providers.len(), 3);
-        assert_eq!(providers[0].id, "deepseek");
-        assert!(!providers[0].quota_read);
-        assert!(providers[0].balance_read);
-        assert_eq!(providers[1].id, "demo");
-        assert_eq!(providers[2].id, "openrouter");
+        let ids: Vec<&str> = providers
+            .iter()
+            .map(|provider| provider.id.as_str())
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                "deepseek",
+                "demo",
+                "glm-coding-cn",
+                "glm-coding-global",
+                "kimi-code-cn",
+                "kimi-code-global",
+                "kimi-open-platform-cn",
+                "kimi-open-platform-global",
+                "mimo-balance",
+                "mimo-token-plan",
+                "minimax-cn",
+                "minimax-global",
+                "openrouter",
+            ]
+        );
+        let deepseek = providers.iter().find(|p| p.id == "deepseek").unwrap();
+        assert!(!deepseek.quota_read);
+        assert!(deepseek.balance_read);
+        let token_plan = providers
+            .iter()
+            .find(|p| p.id == "mimo-token-plan")
+            .unwrap();
+        assert!(token_plan.quota_read);
+        assert!(!token_plan.balance_read);
 
-        let overview = service.refresh_accounts().unwrap();
-        assert_eq!(overview.accounts.len(), 3);
-        assert_eq!(service.list_accounts().unwrap().len(), 3);
+        // A fresh install starts empty: neither overview nor refresh seeds demo.
+        let initial = service.get_overview().unwrap();
+        assert!(initial.accounts.is_empty());
+        assert!(!initial.demo, "an empty overview is not demo data");
+        let refreshed = service.refresh_accounts().unwrap();
+        assert!(refreshed.accounts.is_empty());
+        assert!(service.list_accounts().unwrap().is_empty());
         let status = service.refresh_status();
         assert!(!status.in_flight);
         assert!(!status.stale);
         assert!(status.last_success_at.is_some());
+
+        // Demo only appears after an explicit load_demo call.
+        let demo = service.load_demo().unwrap();
+        assert_eq!(demo.accounts.len(), 3);
+        assert!(demo.demo);
+        assert_eq!(service.list_accounts().unwrap().len(), 3);
+
+        // Refresh keeps the loaded demo accounts (they are stored fixtures).
+        let after_refresh = service.refresh_accounts().unwrap();
+        assert_eq!(after_refresh.accounts.len(), 3);
+
+        // remove_demo clears all demo accounts and their snapshots.
+        let clean = service.remove_demo().unwrap();
+        assert!(clean.accounts.is_empty());
+        assert!(!clean.demo);
+        assert!(service.list_accounts().unwrap().is_empty());
+    }
+
+    #[test]
+    fn reopening_a_real_database_clears_legacy_demo_accounts() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("accounts.sqlite");
+        let demo = prism_providers::DemoProvider.fetch_overview().unwrap();
+        {
+            let store = SqliteStore::open(&path).unwrap();
+            for account in &demo.accounts {
+                store
+                    .save_account(&StoredAccount {
+                        account_id: account.account_id.clone(),
+                        provider_id: "demo".into(),
+                        provider_name: account.provider_name.clone(),
+                        alias: account.alias.clone(),
+                        credential_ref: None,
+                        enabled: true,
+                        created_at: account.snapshot.observed_at,
+                    })
+                    .unwrap();
+                store.save_account_snapshot(account).unwrap();
+            }
+            store
+                .save_account(&StoredAccount {
+                    account_id: "account-real".into(),
+                    provider_id: "openrouter".into(),
+                    provider_name: "OpenRouter".into(),
+                    alias: "Real".into(),
+                    credential_ref: None,
+                    enabled: true,
+                    created_at: Utc::now(),
+                })
+                .unwrap();
+        }
+
+        let service = AccountService::open(&path, Arc::new(MockSecretStore::new())).unwrap();
+        let accounts = service.list_accounts().unwrap();
+        assert_eq!(accounts.len(), 1);
+        assert_eq!(accounts[0].account_id, "account-real");
+        assert_eq!(
+            service.get_account("demo-1").unwrap_err().code,
+            "account_not_found"
+        );
     }
 
     #[test]
@@ -1096,7 +1415,7 @@ mod tests {
     fn demo_refresh_preserves_user_account_alias() {
         let secrets = Arc::new(MockSecretStore::new());
         let service = AccountService::open_in_memory(secrets).unwrap();
-        service.refresh_accounts().unwrap();
+        service.load_demo().unwrap();
         let account = service.list_accounts().unwrap().into_iter().next().unwrap();
         let updated = service
             .update_account(
@@ -1147,5 +1466,169 @@ mod tests {
             secrets.get(&reference),
             Err(prism_security::SecretError::NotFound)
         ));
+    }
+
+    #[test]
+    fn get_account_returns_summary_snapshot_and_evidence() {
+        let secrets = Arc::new(MockSecretStore::new());
+        let service = AccountService::open_in_memory(secrets).unwrap();
+        // demo fixtures are opt-in; loading them stores snapshots for details
+        service.load_demo().unwrap();
+
+        let detail = service.get_account("demo-1").unwrap();
+        assert_eq!(detail.summary.account_id, "demo-1");
+        assert_eq!(detail.summary.provider_id, "demo");
+        assert!(detail.summary.enabled);
+        let snapshot = detail.snapshot.expect("demo account carries a snapshot");
+        assert!(matches!(snapshot.source, SourceKind::Demo));
+        let evidence = detail.evidence.expect("demo provider has evidence");
+        assert!(matches!(
+            evidence.status,
+            prism_core::ProviderEvidenceStatus::Verified
+        ));
+    }
+
+    #[test]
+    fn get_account_reports_unknown_ids_as_account_not_found() {
+        let secrets = Arc::new(MockSecretStore::new());
+        let service = AccountService::open_in_memory(secrets).unwrap();
+        let error = service.get_account("account-missing").unwrap_err();
+        assert_eq!(error.code, "account_not_found");
+    }
+
+    #[test]
+    fn get_account_reports_a_missing_snapshot_before_first_refresh() {
+        let secrets = Arc::new(MockSecretStore::new());
+        let service = AccountService::open_in_memory(secrets).unwrap();
+        let account = service
+            .add_account(AddAccountInput {
+                provider_id: "demo".into(),
+                alias: "Manual".into(),
+            })
+            .unwrap();
+
+        let detail = service.get_account(&account.account_id).unwrap();
+        assert_eq!(detail.summary.alias, "Manual");
+        // nothing has refreshed yet — the snapshot is honestly absent, not zeroed
+        assert!(detail.snapshot.is_none());
+        assert!(detail.evidence.is_some());
+    }
+
+    #[test]
+    fn get_account_exposes_only_the_credential_reference() {
+        let secrets = Arc::new(MockSecretStore::new());
+        let provider = Arc::new(FakeProvider::new(vec![Ok(snapshot("68.0"))]));
+        let service = test_service(secrets, provider);
+        let account = service
+            .connect_credentialed(
+                "openrouter",
+                "Personal".into(),
+                "synthetic-private-key".into(),
+            )
+            .unwrap();
+
+        let detail = service.get_account(&account.account_id).unwrap();
+        // the only credential-shaped field is the non-sensitive reference that
+        // list_accounts already exposes — never the key itself
+        assert_eq!(detail.summary.credential_ref, account.credential_ref);
+        assert_eq!(
+            detail.summary.credential_ref.as_deref(),
+            Some(format!("account:{}", account.account_id).as_str())
+        );
+        assert!(detail.snapshot.is_some());
+    }
+
+    #[test]
+    fn settings_default_to_chinese_and_persist_across_reopen() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("settings.sqlite");
+        let defaults = AppSettings::default();
+        assert_eq!(defaults.language, "zh");
+        assert_eq!(defaults.theme, "system");
+        assert_eq!(defaults.refresh_interval_secs, 300);
+        assert_eq!(defaults.low_threshold, 15);
+        assert!(defaults.notifications_enabled);
+        assert!(!defaults.quiet_hours);
+        assert!(!defaults.tray_hint_seen);
+        {
+            let service = AccountService::open(&path, Arc::new(MockSecretStore::new())).unwrap();
+            assert_eq!(service.settings(), defaults);
+            let updated = AppSettings {
+                language: "en".into(),
+                theme: "light".into(),
+                refresh_interval_secs: 900,
+                low_threshold: 25,
+                notifications_enabled: false,
+                quiet_hours: true,
+                tray_hint_seen: true,
+            };
+            assert_eq!(service.update_settings(updated.clone()).unwrap(), updated);
+        }
+        let reopened = AccountService::open(&path, Arc::new(MockSecretStore::new())).unwrap();
+        assert_eq!(reopened.settings().language, "en");
+        assert_eq!(reopened.settings().theme, "light");
+        assert_eq!(reopened.settings().refresh_interval_secs, 900);
+        assert_eq!(reopened.settings().low_threshold, 25);
+        assert!(!reopened.settings().notifications_enabled);
+        assert!(reopened.settings().quiet_hours);
+        assert!(reopened.settings().tray_hint_seen);
+    }
+
+    #[test]
+    fn invalid_settings_are_rejected_without_overwriting_saved_values() {
+        let service = AccountService::open_in_memory(Arc::new(MockSecretStore::new())).unwrap();
+        for invalid in [
+            AppSettings {
+                language: "fr".into(),
+                ..AppSettings::default()
+            },
+            AppSettings {
+                theme: "sepia".into(),
+                ..AppSettings::default()
+            },
+            AppSettings {
+                refresh_interval_secs: 7,
+                ..AppSettings::default()
+            },
+            AppSettings {
+                low_threshold: 0,
+                ..AppSettings::default()
+            },
+            AppSettings {
+                low_threshold: 101,
+                ..AppSettings::default()
+            },
+        ] {
+            assert_eq!(
+                service.update_settings(invalid).unwrap_err().code,
+                "invalid_settings"
+            );
+        }
+        assert_eq!(service.settings(), AppSettings::default());
+    }
+
+    #[test]
+    fn refresh_account_only_touches_the_target_account_and_rejects_unknown_ids() {
+        let secrets = Arc::new(MockSecretStore::new());
+        let provider = Arc::new(FakeProvider::new(vec![
+            Ok(snapshot("10")),
+            Ok(snapshot("20")),
+            Ok(snapshot("11")),
+        ]));
+        let service = test_service(secrets, provider);
+        let first = service
+            .connect_credentialed("openrouter", "First".into(), "synthetic-key-1".into())
+            .unwrap();
+        let second = service
+            .connect_credentialed("openrouter", "Second".into(), "synthetic-key-2".into())
+            .unwrap();
+
+        let overview = service.refresh_account(&first.account_id).unwrap();
+        assert_eq!(remaining(&overview, &first.account_id), "11");
+        assert_eq!(remaining(&overview, &second.account_id), "20");
+        assert_eq!(
+            service.refresh_account("account-missing").unwrap_err().code,
+            "account_not_found"
+        );
     }
 }
